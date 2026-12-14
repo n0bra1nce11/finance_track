@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Why these permissions, and only these:
+        - RECEIVE_SMS: lets the app notice a new bank SMS as it arrives, so it can suggest
+          a transaction. Requested at runtime, only when the user turns on SMS tracking.
+        - READ_SMS: lets the user do a one-time scan of their existing inbox to pick up
+          older bank messages. Requested separately and only when the user taps "Scan inbox".
+        - POST_NOTIFICATIONS (Android 13+): lets the app notify the user that a transaction
+          is waiting for review. Optional; the app works without it.
+        There is no INTERNET permission. This app never uploads SMS content, account
+        details, or transaction data anywhere.
+    -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application
+        android:name=".FinanceApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.MyFinanceTracker"
+        android:supportsRtl="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.MyFinanceTracker"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            System-protected broadcast: only the platform (holding BROADCAST_SMS) may send
+            SMS_RECEIVED, so this receiver cannot be triggered by other apps. Not exported
+            to any other action.
+        -->
+        <receiver
+            android:name=".sms.SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

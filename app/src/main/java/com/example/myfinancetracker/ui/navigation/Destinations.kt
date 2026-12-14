@@ -1,0 +1,33 @@
+package com.example.myfinancetracker.ui.navigation
+
+object Destinations {
+    const val DASHBOARD = "dashboard"
+    const val ACCOUNTS = "accounts"
+    const val SETTINGS = "settings"
+
+    const val ACCOUNT_EDIT = "account_edit"
+    const val ACCOUNT_EDIT_ARG = "accountId"
+    const val ACCOUNT_EDIT_ROUTE = "$ACCOUNT_EDIT?$ACCOUNT_EDIT_ARG={$ACCOUNT_EDIT_ARG}"
+    fun accountEdit(accountId: Long = -1L) = "$ACCOUNT_EDIT?$ACCOUNT_EDIT_ARG=$accountId"
+
+    const val TRANSACTION_DETAIL = "transaction_detail"
+    const val TRANSACTION_DETAIL_ARG = "transactionId"
+    const val TRANSACTION_DETAIL_ROUTE = "$TRANSACTION_DETAIL/{$TRANSACTION_DETAIL_ARG}"
+    fun transactionDetail(transactionId: Long) = "$TRANSACTION_DETAIL/$transactionId"
+
+    const val MANUAL_ENTRY = "manual_entry"
+    const val MANUAL_ENTRY_EDIT_ARG = "editId"
+    const val MANUAL_ENTRY_ACCOUNT_ARG = "accountId"
+    const val MANUAL_ENTRY_ROUTE =
+        "$MANUAL_ENTRY?$MANUAL_ENTRY_EDIT_ARG={$MANUAL_ENTRY_EDIT_ARG}&$MANUAL_ENTRY_ACCOUNT_ARG={$MANUAL_ENTRY_ACCOUNT_ARG}"
+    fun manualEntry(editId: Long = -1L, accountId: Long = -1L) =
+        "$MANUAL_ENTRY?$MANUAL_ENTRY_EDIT_ARG=$editId&$MANUAL_ENTRY_ACCOUNT_ARG=$accountId"
+
+    const val SMS_REVIEW_LIST = "sms_review_list"
+    const val SMS_REVIEW_DETAIL = "sms_review_detail"
+    const val SMS_REVIEW_DETAIL_ARG = "pendingId"
+    const val SMS_REVIEW_DETAIL_ROUTE = "$SMS_REVIEW_DETAIL/{$SMS_REVIEW_DETAIL_ARG}"
+    fun smsReviewDetail(pendingId: Long) = "$SMS_REVIEW_DETAIL/$pendingId"
+
+    const val SMS_PASTE = "sms_paste"
+}

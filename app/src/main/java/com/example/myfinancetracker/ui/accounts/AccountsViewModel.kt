@@ -1,0 +1,75 @@
+package com.example.myfinancetracker.ui.accounts
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.myfinancetracker.data.model.AccountEntity
+import com.example.myfinancetracker.data.model.AccountType
+import com.example.myfinancetracker.data.repository.FinanceRepository
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class AccountsViewModel(private val repository: FinanceRepository) : ViewModel() {
+
+    val accounts: StateFlow<List<AccountEntity>> = repository.observeAllAccounts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _errors = MutableSharedFlow<String>()
+    val errors: SharedFlow<String> = _errors
+
+    suspend fun transactionCount(accountId: Long): Int = repository.transactionCountForAccount(accountId)
+    suspend fun identifierPatterns(accountId: Long): List<String> = repository.getIdentifierPatterns(accountId)
+    suspend fun getAccount(id: Long): AccountEntity? =
+        accounts.value.firstOrNull { it.id == id } ?: repository.getAccountById(id)
+
+    fun createAccount(
+        name: String,
+        bankName: String?,
+        accountLast4: String?,
+        openingBalance: Double?,
+        smsPatterns: List<String>,
+        onDone: () -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                repository.createAccount(name, bankName, AccountType.BANK, accountLast4, openingBalance, smsPatterns)
+                onDone()
+            } catch (e: IllegalArgumentException) {
+                _errors.emit(e.message ?: "Could not create account")
+            }
+        }
+    }
+
+    fun updateAccount(account: AccountEntity, smsPatterns: List<String>, onDone: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                repository.updateAccount(account, smsPatterns)
+                onDone()
+            } catch (e: IllegalArgumentException) {
+                _errors.emit(e.message ?: "Could not update account")
+            }
+        }
+    }
+
+    fun archiveAccount(account: AccountEntity) {
+        viewModelScope.launch { repository.archiveAccount(account) }
+    }
+
+    fun unarchiveAccount(account: AccountEntity) {
+        viewModelScope.launch { repository.unarchiveAccount(account) }
+    }
+
+    fun deleteAccountPermanently(account: AccountEntity, onDone: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                repository.deleteAccountPermanently(account)
+                onDone()
+            } catch (e: IllegalArgumentException) {
+                _errors.emit(e.message ?: "Could not delete account")
+            }
+        }
+    }
+}

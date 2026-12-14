@@ -1,0 +1,229 @@
+package com.example.myfinancetracker.ui.navigation
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import androidx.navigation.NavType
+import com.example.myfinancetracker.data.repository.FinanceRepository
+import com.example.myfinancetracker.ui.accounts.AccountEditScreen
+import com.example.myfinancetracker.ui.accounts.AccountsScreen
+import com.example.myfinancetracker.ui.accounts.AccountsViewModel
+import com.example.myfinancetracker.ui.dashboard.DashboardScreen
+import com.example.myfinancetracker.ui.dashboard.DashboardViewModel
+import com.example.myfinancetracker.ui.settings.SettingsScreen
+import com.example.myfinancetracker.ui.settings.SettingsViewModel
+import com.example.myfinancetracker.ui.sms.SmsPasteScreen
+import com.example.myfinancetracker.ui.sms.SmsReviewDetailScreen
+import com.example.myfinancetracker.ui.sms.SmsReviewListScreen
+import com.example.myfinancetracker.ui.sms.SmsReviewViewModel
+import com.example.myfinancetracker.ui.transactions.ManualEntryScreen
+import com.example.myfinancetracker.ui.transactions.TransactionDetailScreen
+import com.example.myfinancetracker.ui.transactions.TransactionViewModel
+import com.example.myfinancetracker.util.AppPreferences
+
+private val bottomDestinations = listOf(
+    Destinations.DASHBOARD to ("Home" to Icons.Filled.Home),
+    Destinations.ACCOUNTS to ("Accounts" to Icons.Filled.AccountBalance),
+    Destinations.SETTINGS to ("Settings" to Icons.Filled.Settings)
+)
+
+@Composable
+fun FinanceNavHost(
+    repository: FinanceRepository,
+    preferences: AppPreferences,
+    startInReviewQueue: Boolean = false
+) {
+    val navController = rememberNavController()
+
+    LaunchedEffect(startInReviewQueue) {
+        if (startInReviewQueue) {
+            navController.navigate(Destinations.SMS_REVIEW_LIST)
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            val backStackEntry by navController.currentBackStackEntryAsState()
+            val currentRoute = backStackEntry?.destination?.route
+            if (bottomDestinations.any { it.first == currentRoute }) {
+                NavigationBar {
+                    bottomDestinations.forEach { (route, labelIcon) ->
+                        val (label, icon) = labelIcon
+                        NavigationBarItem(
+                            selected = currentRoute == route,
+                            onClick = {
+                                navController.navigate(route) {
+                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = { Icon(icon, contentDescription = label) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        NavHost(
+            navController = navController,
+            startDestination = Destinations.DASHBOARD,
+            modifier = Modifier.padding(padding)
+        ) {
+            composable(Destinations.DASHBOARD) {
+                val vm: DashboardViewModel = viewModel(factory = viewModelFactory {
+                    initializer { DashboardViewModel(repository) }
+                })
+                DashboardScreen(
+                    viewModel = vm,
+                    onAddManual = { navController.navigate(Destinations.manualEntry()) },
+                    onOpenTransaction = { id -> navController.navigate(Destinations.transactionDetail(id)) },
+                    onOpenReviewQueue = { navController.navigate(Destinations.SMS_REVIEW_LIST) }
+                )
+            }
+
+            composable(Destinations.ACCOUNTS) {
+                val vm: AccountsViewModel = viewModel(factory = viewModelFactory {
+                    initializer { AccountsViewModel(repository) }
+                })
+                AccountsScreen(
+                    viewModel = vm,
+                    onAddAccount = { navController.navigate(Destinations.accountEdit()) },
+                    onEditAccount = { id -> navController.navigate(Destinations.accountEdit(id)) }
+                )
+            }
+
+            composable(Destinations.SETTINGS) {
+                val vm: SettingsViewModel = viewModel(factory = viewModelFactory {
+                    initializer { SettingsViewModel(repository, preferences) }
+                })
+                SettingsScreen(viewModel = vm, onDataWiped = {
+                    navController.navigate(Destinations.DASHBOARD) {
+                        popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
+                    }
+                })
+            }
+
+            composable(
+                route = Destinations.ACCOUNT_EDIT_ROUTE,
+                arguments = listOf(navArgument(Destinations.ACCOUNT_EDIT_ARG) {
+                    type = NavType.LongType
+                    defaultValue = -1L
+                })
+            ) { backStackEntry ->
+                val accountId = backStackEntry.arguments?.getLong(Destinations.ACCOUNT_EDIT_ARG) ?: -1L
+                val vm: AccountsViewModel = viewModel(factory = viewModelFactory {
+                    initializer { AccountsViewModel(repository) }
+                })
+                AccountEditScreen(
+                    accountId = accountId,
+                    viewModel = vm,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = Destinations.TRANSACTION_DETAIL_ROUTE,
+                arguments = listOf(navArgument(Destinations.TRANSACTION_DETAIL_ARG) { type = NavType.LongType })
+            ) { backStackEntry ->
+                val id = backStackEntry.arguments?.getLong(Destinations.TRANSACTION_DETAIL_ARG) ?: -1L
+                val vm: TransactionViewModel = viewModel(factory = viewModelFactory {
+                    initializer { TransactionViewModel(repository) }
+                })
+                TransactionDetailScreen(
+                    transactionId = id,
+                    viewModel = vm,
+                    onEdit = { txId -> navController.navigate(Destinations.manualEntry(editId = txId)) },
+                    onDeleted = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = Destinations.MANUAL_ENTRY_ROUTE,
+                arguments = listOf(
+                    navArgument(Destinations.MANUAL_ENTRY_EDIT_ARG) { type = NavType.LongType; defaultValue = -1L },
+                    navArgument(Destinations.MANUAL_ENTRY_ACCOUNT_ARG) { type = NavType.LongType; defaultValue = -1L }
+                )
+            ) { backStackEntry ->
+                val editId = backStackEntry.arguments?.getLong(Destinations.MANUAL_ENTRY_EDIT_ARG) ?: -1L
+                val presetAccountId = backStackEntry.arguments?.getLong(Destinations.MANUAL_ENTRY_ACCOUNT_ARG) ?: -1L
+                val vm: TransactionViewModel = viewModel(factory = viewModelFactory {
+                    initializer { TransactionViewModel(repository) }
+                })
+                ManualEntryScreen(
+                    editId = editId,
+                    presetAccountId = presetAccountId,
+                    viewModel = vm,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Destinations.SMS_REVIEW_LIST) {
+                val vm: SmsReviewViewModel = viewModel(factory = viewModelFactory {
+                    initializer { SmsReviewViewModel(repository) }
+                })
+                SmsReviewListScreen(
+                    viewModel = vm,
+                    onOpenItem = { id -> navController.navigate(Destinations.smsReviewDetail(id)) },
+                    onOpenPaste = { navController.navigate(Destinations.SMS_PASTE) },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = Destinations.SMS_REVIEW_DETAIL_ROUTE,
+                arguments = listOf(navArgument(Destinations.SMS_REVIEW_DETAIL_ARG) { type = NavType.LongType })
+            ) { backStackEntry ->
+                val id = backStackEntry.arguments?.getLong(Destinations.SMS_REVIEW_DETAIL_ARG) ?: -1L
+                val vm: SmsReviewViewModel = viewModel(factory = viewModelFactory {
+                    initializer { SmsReviewViewModel(repository) }
+                })
+                SmsReviewDetailScreen(
+                    pendingId = id,
+                    viewModel = vm,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Destinations.SMS_PASTE) {
+                val vm: SmsReviewViewModel = viewModel(factory = viewModelFactory {
+                    initializer { SmsReviewViewModel(repository) }
+                })
+                SmsPasteScreen(
+                    viewModel = vm,
+                    onQueuedForReview = { id ->
+                        navController.navigate(Destinations.smsReviewDetail(id)) {
+                            popUpTo(Destinations.SMS_REVIEW_LIST)
+                        }
+                    },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+        }
+    }
+}
