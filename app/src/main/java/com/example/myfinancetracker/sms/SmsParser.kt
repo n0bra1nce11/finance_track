@@ -21,14 +21,21 @@ object SmsParser {
     private val balanceOnlyRegex = Regex("(?i)\\b(available balance|avl bal|a/?c balance is)\\b")
 
     private val debitRegex = Regex(
-        "(?i)\\b(debited|debit of|spent|paid|withdrawn|purchase of|deducted|payment of)\\b"
+        "(?i)\\b(debited|debit of|spent|paid|withdrawn|purchase of|deducted|payment of|payment successful)\\b"
     )
     private val creditRegex = Regex(
         "(?i)\\b(credited|credit of|received|deposited|refund of|credited with)\\b"
     )
 
-    private val amountRegex = Regex("(?i)(?:rs\\.?|inr|₹)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)")
+    // Currency-prefixed amount (Rs./INR/NPR/₹ — covers Indian and Nepali bank formats) first;
+    // falls back to an "amount"/"amt" keyword with no currency symbol at all, which some banks
+    // and wallets (e.g. "Payment successful ... with amount 4,000.00") use.
+    private val amountRegex = Regex(
+        "(?i)(?:rs\\.?|inr|npr|₹)\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)|" +
+            "(?:amount|amt)\\s*(?:of)?\\s*[:\\-]?\\s*([0-9][0-9,]*(?:\\.[0-9]{1,2})?)"
+    )
 
+    private val dateRegexIso = Regex("\\b([0-9]{4})-([0-1]?[0-9])-([0-3]?[0-9])\\b")
     private val dateRegexNumeric = Regex("\\b([0-3]?[0-9])[-/]([0-1]?[0-9])[-/]([0-9]{2,4})\\b")
     private val dateRegexTextMonth = Regex(
         "(?i)\\b([0-3]?[0-9])[- ](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[- ]?(\\d{2,4})?\\b"
@@ -39,7 +46,7 @@ object SmsParser {
     )
 
     private val accountLast4Regex = Regex(
-        "(?i)a/?c(?:count)?\\.?\\s*(?:no\\.?)?\\s*(?:[xX*]{2,}|ending)?\\s*(\\d{3,6})\\b"
+        "(?i)a/?c(?:count)?\\.?[\\s:]*(?:no\\.?)?[\\s:]*(?:[xX*#]+|ending)?[\\s:]*(\\d{3,6})\\b"
     )
 
     private val merchantAfterAt = Regex("(?i)\\bat\\s+([A-Za-z0-9&._' -]{2,40}?)(?:\\s+on\\b|\\s+ref\\b|[.,]|$)")
@@ -69,7 +76,10 @@ object SmsParser {
             else -> null // both matched -> ambiguous, let caller route to review with type unset
         }
 
-        val amount = amountRegex.find(body)?.groupValues?.get(1)?.replace(",", "")?.toDoubleOrNull()
+        val amountMatch = amountRegex.find(body)
+        val amount = amountMatch?.let { m ->
+            (m.groupValues[1].ifEmpty { m.groupValues[2] }).replace(",", "").toDoubleOrNull()
+        }
         if (amount == null) return null // can't act on a transaction with no amount
 
         val explicitDate = parseDate(body, receivedAt)
@@ -104,6 +114,14 @@ object SmsParser {
     }
 
     private fun parseDate(body: String, receivedAt: Long): Long? {
+        dateRegexIso.find(body)?.let { m ->
+            val year = m.groupValues[1].toIntOrNull()
+            val month = m.groupValues[2].toIntOrNull()
+            val day = m.groupValues[3].toIntOrNull()
+            if (year != null && month != null && day != null && month in 1..12 && day in 1..31) {
+                toEpochMillis(year, month, day)?.let { return it }
+            }
+        }
         dateRegexNumeric.find(body)?.let { m ->
             val day = m.groupValues[1].toIntOrNull()
             val month = m.groupValues[2].toIntOrNull()

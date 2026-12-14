@@ -78,4 +78,44 @@ class SmsParserTest {
         val body = "Hey, are we still meeting for lunch at 1pm?"
         assertNull(SmsParser.parse(body, now))
     }
+
+    // --- Regional bank formats (e.g. Nepali banks using NPR and hash-masked account numbers) ---
+
+    @Test
+    fun `parses NPR currency code, not just Rs or INR`() {
+        val body = "Dear Customer, Your account ##5678 has been debited by NPR 500.00 on 11/12/26. Remarks:TEST LOAD -Example Bank"
+        val result = SmsParser.parse(body, now)
+        assertNotNull(result)
+        requireNotNull(result)
+        assertEquals(TransactionType.EXPENSE, result.type)
+        assertEquals(500.0, result.amount)
+        assertEquals(ParseConfidence.HIGH, result.confidence)
+        assertEquals("5678", result.accountLast4)
+    }
+
+    @Test
+    fun `parses an ISO-style date (YYYY-MM-DD)`() {
+        val body = "Dear user, Your account #1234 is credited by NPR 4000 on 2026-11-14 22:25:59 by WD:REF123:BANKCODE"
+        val result = SmsParser.parse(body, now)
+        assertNotNull(result)
+        requireNotNull(result)
+        assertEquals(TransactionType.INCOME, result.type)
+        assertEquals(4000.0, result.amount)
+        assertEquals(ParseConfidence.HIGH, result.confidence)
+        assertEquals("1234", result.accountLast4)
+    }
+
+    @Test
+    fun `parses an amount with no currency symbol via the 'amount' keyword fallback`() {
+        val body = "Payment successful to Example Wallet with amount 4,000.00 and remarks MOS/WALLET/12345/test From a/c : #1234 Txn ID : ABC123XYZ"
+        val result = SmsParser.parse(body, now)
+        assertNotNull(result)
+        requireNotNull(result)
+        assertEquals(TransactionType.EXPENSE, result.type)
+        assertEquals(4000.0, result.amount)
+        assertEquals("ABC123XYZ", result.referenceId)
+        // No date in the body itself, so this should be LOW confidence (queued for review),
+        // not auto-added.
+        assertEquals(ParseConfidence.LOW, result.confidence)
+    }
 }
