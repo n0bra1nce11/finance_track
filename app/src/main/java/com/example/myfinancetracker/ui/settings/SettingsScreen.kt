@@ -4,6 +4,7 @@ package com.example.myfinancetracker.ui.settings
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -29,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,8 +39,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.myfinancetracker.ui.components.ConfirmDialog
+
+private fun hasReceiveSmsPermission(context: android.content.Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) ==
+        PackageManager.PERMISSION_GRANTED
+
+/** True if Android will still show the permission dialog next time; false once it's permanently blocked. */
+private fun shouldShowRequestPermissionRationaleCompat(context: android.content.Context): Boolean {
+    val activity = context as? android.app.Activity ?: return true
+    return ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECEIVE_SMS)
+}
 
 @Composable
 fun SettingsScreen(
@@ -46,15 +63,33 @@ fun SettingsScreen(
     onDataWiped: () -> Unit
 ) {
     val context = LocalContext.current
-    var smsOptIn by remember { mutableStateOf(viewModel.smsTrackingOptIn) }
+    // The switch always reflects Android's actual RECEIVE_SMS grant state — not a separate
+    // "did the user opt in" flag — so it can never drift out of sync with what the OS thinks,
+    // including when the user grants or revokes the permission from system Settings directly.
+    var smsOptIn by remember { mutableStateOf(hasReceiveSmsPermission(context)) }
     var blockScreenshots by remember { mutableStateOf(viewModel.blockScreenshots) }
     var showSmsRationale by remember { mutableStateOf(false) }
     var showReadSmsRationale by remember { mutableStateOf(false) }
     var showWipeConfirm by remember { mutableStateOf(false) }
+    var showRevokeInstructions by remember { mutableStateOf(false) }
     var permissionDeniedMessage by remember { mutableStateOf<String?>(null) }
 
     val scanResult by viewModel.scanResult.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
+
+    // Re-check the real permission whenever the user comes back to this screen (e.g. after
+    // visiting system Settings to grant or revoke it there) instead of trusting stale state.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                smsOptIn = hasReceiveSmsPermission(context)
+                viewModel.smsTrackingOptIn = smsOptIn
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val receiveSmsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -63,8 +98,14 @@ fun SettingsScreen(
         } else {
             smsOptIn = false
             viewModel.smsTrackingOptIn = false
-            permissionDeniedMessage = "SMS permission was not granted. You can still add transactions by pasting a bank message, " +
-                "or enable this later from your phone's app settings."
+            val alreadyAskedBefore = !shouldShowRequestPermissionRationaleCompat(context)
+            permissionDeniedMessage = if (alreadyAskedBefore) {
+                "SMS permission is blocked for this app. Android won't show the prompt again automatically — " +
+                    "tap below to open this app's system settings and allow it under Permissions > SMS."
+            } else {
+                "SMS permission was not granted. You can still add transactions by pasting a bank message, " +
+                    "or enable this later from your phone's app settings."
+            }
         }
     }
 
@@ -97,8 +138,10 @@ fun SettingsScreen(
                         if (turnOn) {
                             showSmsRationale = true
                         } else {
-                            smsOptIn = false
-                            viewModel.smsTrackingOptIn = false
+                            // Apps cannot revoke their own runtime permissions — only the user
+                            // can, from system Settings. Guide them there instead of silently
+                            // flipping a flag that wouldn't actually stop the broadcast receiver.
+                            showRevokeInstructions = true
                         }
                     }
                 )
@@ -219,6 +262,29 @@ fun SettingsScreen(
                 }) { Text("Open app settings") }
             },
             dismissButton = { TextButton(onClick = { permissionDeniedMessage = null }) { Text("OK") } }
+        )
+    }
+
+    if (showRevokeInstructions) {
+        AlertDialog(
+            onDismissRequest = { showRevokeInstructions = false },
+            title = { Text("Turn off SMS access") },
+            text = {
+                Text(
+                    "Android doesn't let an app remove its own permission — you'll need to turn it off from this app's " +
+                        "system settings page (Permissions > SMS > Don't allow)."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRevokeInstructions = false
+                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                    }
+                    context.startActivity(intent)
+                }) { Text("Open app settings") }
+            },
+            dismissButton = { TextButton(onClick = { showRevokeInstructions = false }) { Text("Cancel") } }
         )
     }
 
