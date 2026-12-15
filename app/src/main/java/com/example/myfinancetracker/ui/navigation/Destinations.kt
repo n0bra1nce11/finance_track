@@ -3,6 +3,7 @@ package com.example.myfinancetracker.ui.navigation
 object Destinations {
     const val DASHBOARD = "dashboard"
     const val ACCOUNTS = "accounts"
+    const val INSIGHTS = "insights"
     const val SETTINGS = "settings"
 
     const val ACCOUNT_EDIT = "account_edit"

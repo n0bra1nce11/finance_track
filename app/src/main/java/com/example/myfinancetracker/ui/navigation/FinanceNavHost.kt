@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -30,6 +31,8 @@ import com.example.myfinancetracker.ui.accounts.AccountsScreen
 import com.example.myfinancetracker.ui.accounts.AccountsViewModel
 import com.example.myfinancetracker.ui.dashboard.DashboardScreen
 import com.example.myfinancetracker.ui.dashboard.DashboardViewModel
+import com.example.myfinancetracker.ui.insights.InsightsScreen
+import com.example.myfinancetracker.ui.insights.InsightsViewModel
 import com.example.myfinancetracker.ui.settings.SettingsScreen
 import com.example.myfinancetracker.ui.settings.SettingsViewModel
 import com.example.myfinancetracker.ui.sms.SmsPasteScreen
@@ -44,6 +47,7 @@ import com.example.myfinancetracker.util.AppPreferences
 private val bottomDestinations = listOf(
     Destinations.DASHBOARD to ("Home" to Icons.Filled.Home),
     Destinations.ACCOUNTS to ("Accounts" to Icons.Filled.AccountBalance),
+    Destinations.INSIGHTS to ("Insights" to Icons.Filled.PieChart),
     Destinations.SETTINGS to ("Settings" to Icons.Filled.Settings)
 )
 
@@ -112,6 +116,13 @@ fun FinanceNavHost(
                     onAddAccount = { navController.navigate(Destinations.accountEdit()) },
                     onEditAccount = { id -> navController.navigate(Destinations.accountEdit(id)) }
                 )
+            }
+
+            composable(Destinations.INSIGHTS) {
+                val vm: InsightsViewModel = viewModel(factory = viewModelFactory {
+                    initializer { InsightsViewModel(repository) }
+                })
+                InsightsScreen(viewModel = vm)
             }
 
             composable(Destinations.SETTINGS) {

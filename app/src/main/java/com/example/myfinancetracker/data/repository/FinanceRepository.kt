@@ -284,6 +284,12 @@ class FinanceRepository(private val db: AppDatabase) {
         db.pendingTransactionDao().delete(pending)
     }
 
+    /** Discards several queued items at once, e.g. from a multi-select "dismiss" action. */
+    suspend fun dismissPendingBulk(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        db.pendingTransactionDao().deleteByIds(ids)
+    }
+
     /** Lets the review screen show a human-readable diff against the suspected duplicate. */
     suspend fun getTransactionById(id: Long): TransactionEntity? = db.transactionDao().getById(id)
 

@@ -4,12 +4,16 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.fragment.app.FragmentActivity
+import com.example.myfinancetracker.security.AppLockGate
 import com.example.myfinancetracker.ui.navigation.FinanceNavHost
 import com.example.myfinancetracker.ui.theme.MyFinanceTrackerTheme
 
-class MainActivity : ComponentActivity() {
+// FragmentActivity (not plain ComponentActivity) because androidx.biometric.BiometricPrompt
+// needs one to host its internal result-handling fragment. FragmentActivity extends
+// ComponentActivity, so Compose's setContent still works exactly the same.
+class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -21,11 +25,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MyFinanceTrackerTheme {
-                FinanceNavHost(
-                    repository = container.repository,
-                    preferences = container.preferences,
-                    startInReviewQueue = openReviewQueue
-                )
+                AppLockGate(activity = this, preferences = container.preferences) {
+                    FinanceNavHost(
+                        repository = container.repository,
+                        preferences = container.preferences,
+                        startInReviewQueue = openReviewQueue
+                    )
+                }
             }
         }
     }

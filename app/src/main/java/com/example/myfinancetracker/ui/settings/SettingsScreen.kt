@@ -45,6 +45,7 @@ import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.example.myfinancetracker.security.BiometricAuthHelper
 import com.example.myfinancetracker.ui.components.ConfirmDialog
 
 private fun hasReceiveSmsPermission(context: android.content.Context): Boolean =
@@ -72,6 +73,8 @@ fun SettingsScreen(
     var showReadSmsRationale by remember { mutableStateOf(false) }
     var showWipeConfirm by remember { mutableStateOf(false) }
     var showRevokeInstructions by remember { mutableStateOf(false) }
+    var appLockEnabled by remember { mutableStateOf(viewModel.appLockEnabled) }
+    var showNoDeviceLockMessage by remember { mutableStateOf(false) }
     var permissionDeniedMessage by remember { mutableStateOf<String?>(null) }
 
     val scanResult by viewModel.scanResult.collectAsState()
@@ -199,6 +202,24 @@ fun SettingsScreen(
                     }
                 )
             }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Require fingerprint/face/PIN to open the app")
+                Switch(
+                    checked = appLockEnabled,
+                    onCheckedChange = { turnOn ->
+                        if (turnOn && !BiometricAuthHelper.canAuthenticate(context)) {
+                            showNoDeviceLockMessage = true
+                        } else {
+                            appLockEnabled = turnOn
+                            viewModel.appLockEnabled = turnOn
+                        }
+                    }
+                )
+            }
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
 
@@ -285,6 +306,20 @@ fun SettingsScreen(
                 }) { Text("Open app settings") }
             },
             dismissButton = { TextButton(onClick = { showRevokeInstructions = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showNoDeviceLockMessage) {
+        AlertDialog(
+            onDismissRequest = { showNoDeviceLockMessage = false },
+            title = { Text("No screen lock set up") },
+            text = {
+                Text(
+                    "App lock needs a fingerprint, face unlock, or PIN/pattern/password set up on this device first. " +
+                        "Set one up in your phone's Settings > Security, then come back and try again."
+                )
+            },
+            confirmButton = { TextButton(onClick = { showNoDeviceLockMessage = false }) { Text("OK") } }
         )
     }
 

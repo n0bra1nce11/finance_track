@@ -30,6 +30,10 @@ class SettingsViewModel(
         get() = preferences.smsTrackingOptIn
         set(value) { preferences.smsTrackingOptIn = value }
 
+    var appLockEnabled: Boolean
+        get() = preferences.appLockEnabled
+        set(value) { preferences.appLockEnabled = value }
+
     fun scanInbox(context: Context, daysBack: Int = 90) {
         viewModelScope.launch {
             _isScanning.value = true
