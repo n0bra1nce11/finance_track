@@ -1,5 +1,7 @@
 package com.example.myfinancetracker.security
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -7,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -14,8 +17,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.example.myfinancetracker.util.AppPreferences
 
 /**
- * Wraps the app's content and shows [AppLockScreen] instead whenever app lock is turned on and
- * the app hasn't been unlocked yet since it was last brought to the foreground.
+ * Shows [AppLockScreen] on top of the app's content whenever app lock is turned on and the app
+ * hasn't been unlocked yet since it was last brought to the foreground.
+ *
+ * [content] is always kept composed underneath — overlaid, never swapped out — so that anything
+ * with in-flight state (a pending activity-result callback like the voice-entry mic button, a
+ * screen's scroll position, its ViewModel, the nav back stack) survives a lock/unlock cycle
+ * instead of silently losing its result or resetting to the start destination.
  *
  * The lock decision is re-evaluated explicitly on every ON_START (not left to Compose's normal
  * recomposition-on-state-change, which wouldn't necessarily fire here — e.g. the very first
@@ -48,11 +56,6 @@ fun AppLockGate(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    if (!showLock) {
-        content()
-        return
-    }
-
     fun tryUnlock() {
         BiometricAuthHelper.authenticate(
             activity = activity,
@@ -65,7 +68,14 @@ fun AppLockGate(
         )
     }
 
-    LaunchedEffect(Unit) { tryUnlock() }
+    if (showLock) {
+        LaunchedEffect(Unit) { tryUnlock() }
+    }
 
-    AppLockScreen(errorMessage = errorMessage, onUnlockClick = { tryUnlock() })
+    Box(Modifier.fillMaxSize()) {
+        content()
+        if (showLock) {
+            AppLockScreen(errorMessage = errorMessage, onUnlockClick = { tryUnlock() })
+        }
+    }
 }

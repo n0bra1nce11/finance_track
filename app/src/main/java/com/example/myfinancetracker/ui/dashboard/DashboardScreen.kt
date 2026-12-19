@@ -99,10 +99,17 @@ fun DashboardScreen(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Try: \"Add 1000 as income from Laxmi Bank\"")
         }
-        if (intent.resolveActivity(context.packageManager) != null) {
-            speechLauncher.launch(intent)
-        } else {
-            scope.launch { snackbarHostState.showSnackbar("Voice input isn't available on this device") }
+        // resolveActivity() is only a hint, not a guarantee — some devices report a handler
+        // exists but then refuse to actually start it (a missing <queries> declaration, a
+        // restricted/locked-down voice-input app, OEM quirks). Never let that crash the app.
+        try {
+            if (intent.resolveActivity(context.packageManager) != null) {
+                speechLauncher.launch(intent)
+            } else {
+                scope.launch { snackbarHostState.showSnackbar("Voice input isn't available on this device") }
+            }
+        } catch (e: Exception) {
+            scope.launch { snackbarHostState.showSnackbar("Couldn't open voice input on this device — add the transaction manually instead") }
         }
     }
 
