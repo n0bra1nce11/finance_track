@@ -34,6 +34,7 @@ import com.example.myfinancetracker.ui.components.ConfirmDialog
 import com.example.myfinancetracker.ui.components.accountNameFor
 import com.example.myfinancetracker.util.CurrencyFormat
 import com.example.myfinancetracker.util.DateUtil
+import com.example.myfinancetracker.util.LoanCategories
 
 @Composable
 fun TransactionDetailScreen(
@@ -79,7 +80,12 @@ fun TransactionDetailScreen(
                         DetailRow("Account", accountNameFor(accounts, tx.accountId))
                         DetailRow("Type", if (tx.type == TransactionType.INCOME) "Income" else "Expense")
                         tx.category?.let { DetailRow("Category", it) }
-                        tx.counterparty?.let { DetailRow("Counterparty", it) }
+                        tx.counterparty?.let {
+                            DetailRow(if (LoanCategories.isLoanCategory(tx.category)) "Person" else "Counterparty", it)
+                        }
+                        if (LoanCategories.isLoanCategory(tx.category)) {
+                            DetailRow("Loan status", if (tx.isSettled) "Settled" else "Outstanding")
+                        }
                         tx.referenceId?.let { DetailRow("Reference", it) }
                         tx.smsSender?.let { DetailRow("SMS sender", it) }
                         tx.note?.let { DetailRow("Note", it) }

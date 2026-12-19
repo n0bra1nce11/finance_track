@@ -40,5 +40,12 @@ data class TransactionEntity(
     /** Fingerprint used for duplicate detection; see DedupeUtil. */
     val dedupeHash: String,
     val originalMessage: String? = null,
+    /**
+     * Only meaningful when [category] is a loan category (see LoanCategories) — whether this
+     * specific lend/borrow entry has been paid back. This is a tracking flag only: toggling it
+     * does not move money or create another transaction, since the real repayment (if any) is
+     * its own separate transaction.
+     */
+    val isSettled: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )

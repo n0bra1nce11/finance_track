@@ -1,16 +1,24 @@
 package com.example.myfinancetracker.ui.dashboard
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -24,6 +32,10 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
@@ -32,8 +44,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.myfinancetracker.data.model.AccountEntity
 import com.example.myfinancetracker.data.model.TransactionType
@@ -41,6 +56,9 @@ import com.example.myfinancetracker.ui.components.EmptyState
 import com.example.myfinancetracker.ui.components.SummaryCard
 import com.example.myfinancetracker.ui.components.TransactionRow
 import com.example.myfinancetracker.ui.components.accountNameFor
+import com.example.myfinancetracker.voice.VoiceEntryDraft
+import com.example.myfinancetracker.voice.VoiceEntryParser
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +69,42 @@ fun DashboardScreen(
     onOpenReviewQueue: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (spoken.isNullOrBlank()) {
+                scope.launch { snackbarHostState.showSnackbar("Didn't catch that — try again") }
+            } else {
+                val draft = VoiceEntryParser.parse(spoken, state.accounts)
+                if (draft.isEmpty) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Couldn't find an amount or direction in that — add it manually instead")
+                    }
+                } else {
+                    VoiceEntryDraft.set(draft)
+                    onAddManual()
+                }
+            }
+        }
+    }
+
+    fun launchVoiceEntry() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Try: \"Add 1000 as income from Laxmi Bank\"")
+        }
+        if (intent.resolveActivity(context.packageManager) != null) {
+            speechLauncher.launch(intent)
+        } else {
+            scope.launch { snackbarHostState.showSnackbar("Voice input isn't available on this device") }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -67,9 +121,16 @@ fun DashboardScreen(
                 }
             )
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAddManual) {
-                Icon(Icons.Filled.Add, contentDescription = "Add transaction")
+            Column(horizontalAlignment = Alignment.End) {
+                SmallFloatingActionButton(onClick = { launchVoiceEntry() }) {
+                    Icon(Icons.Filled.Mic, contentDescription = "Add transaction by voice")
+                }
+                Spacer(Modifier.height(12.dp))
+                FloatingActionButton(onClick = onAddManual) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add transaction")
+                }
             }
         }
     ) { padding ->

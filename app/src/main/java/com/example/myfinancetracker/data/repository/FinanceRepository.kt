@@ -105,7 +105,8 @@ class FinanceRepository(private val db: AppDatabase) {
         type: TransactionType,
         date: Long,
         category: String?,
-        note: String?
+        note: String?,
+        personName: String? = null
     ): Long {
         validateAmount(amount)
         require(db.accountDao().getById(accountId) != null) { "Selected account no longer exists" }
@@ -118,6 +119,7 @@ class FinanceRepository(private val db: AppDatabase) {
                 date = date,
                 category = category?.trim()?.takeIf { it.isNotEmpty() },
                 note = note?.trim()?.takeIf { it.isNotEmpty() },
+                counterparty = personName?.trim()?.takeIf { it.isNotEmpty() },
                 source = TransactionSource.MANUAL,
                 dedupeHash = hash
             )
@@ -132,6 +134,15 @@ class FinanceRepository(private val db: AppDatabase) {
 
     suspend fun deleteTransaction(transaction: TransactionEntity) {
         db.transactionDao().delete(transaction)
+    }
+
+    // ---- Lending / borrowing ----------------------------------------------------------------
+
+    /** All transactions tagged with a loan category (see LoanCategories), newest first. */
+    fun observeLoans(): Flow<List<TransactionEntity>> = db.transactionDao().observeLoans()
+
+    suspend fun setLoanSettled(transactionId: Long, settled: Boolean) {
+        db.transactionDao().setSettled(transactionId, settled)
     }
 
     private fun validateAmount(amount: Double) {

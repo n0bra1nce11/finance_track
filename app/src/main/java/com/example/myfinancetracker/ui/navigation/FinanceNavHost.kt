@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -33,6 +34,8 @@ import com.example.myfinancetracker.ui.dashboard.DashboardScreen
 import com.example.myfinancetracker.ui.dashboard.DashboardViewModel
 import com.example.myfinancetracker.ui.insights.InsightsScreen
 import com.example.myfinancetracker.ui.insights.InsightsViewModel
+import com.example.myfinancetracker.ui.lending.LendingScreen
+import com.example.myfinancetracker.ui.lending.LendingViewModel
 import com.example.myfinancetracker.ui.settings.SettingsScreen
 import com.example.myfinancetracker.ui.settings.SettingsViewModel
 import com.example.myfinancetracker.ui.sms.SmsPasteScreen
@@ -48,6 +51,7 @@ private val bottomDestinations = listOf(
     Destinations.DASHBOARD to ("Home" to Icons.Filled.Home),
     Destinations.ACCOUNTS to ("Accounts" to Icons.Filled.AccountBalance),
     Destinations.INSIGHTS to ("Insights" to Icons.Filled.PieChart),
+    Destinations.LENDING to ("Lending" to Icons.Filled.People),
     Destinations.SETTINGS to ("Settings" to Icons.Filled.Settings)
 )
 
@@ -123,6 +127,13 @@ fun FinanceNavHost(
                     initializer { InsightsViewModel(repository) }
                 })
                 InsightsScreen(viewModel = vm)
+            }
+
+            composable(Destinations.LENDING) {
+                val vm: LendingViewModel = viewModel(factory = viewModelFactory {
+                    initializer { LendingViewModel(repository) }
+                })
+                LendingScreen(viewModel = vm)
             }
 
             composable(Destinations.SETTINGS) {

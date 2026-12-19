@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import com.example.myfinancetracker.data.model.TransactionEntity
+import com.example.myfinancetracker.util.LoanCategories
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -16,6 +17,12 @@ interface TransactionDao {
 
     @Query("SELECT * FROM transactions WHERE accountId = :accountId ORDER BY date DESC, id DESC")
     fun observeForAccount(accountId: Long): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE category IN ('${LoanCategories.LEND}', '${LoanCategories.BORROW}') ORDER BY date DESC, id DESC")
+    fun observeLoans(): Flow<List<TransactionEntity>>
+
+    @Query("UPDATE transactions SET isSettled = :settled WHERE id = :id")
+    suspend fun setSettled(id: Long, settled: Boolean)
 
     @Query("SELECT * FROM transactions WHERE id = :id")
     suspend fun getById(id: Long): TransactionEntity?

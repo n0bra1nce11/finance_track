@@ -30,11 +30,12 @@ class TransactionViewModel(private val repository: FinanceRepository) : ViewMode
         date: Long,
         category: String?,
         note: String?,
+        personName: String? = null,
         onDone: () -> Unit
     ) {
         viewModelScope.launch {
             try {
-                repository.addManualTransaction(accountId, amount, type, date, category, note)
+                repository.addManualTransaction(accountId, amount, type, date, category, note, personName)
                 onDone()
             } catch (e: IllegalArgumentException) {
                 _errors.emit(e.message ?: "Could not save transaction")
