@@ -3,6 +3,8 @@ package com.example.myfinancetracker.data.repository
 import com.example.myfinancetracker.data.db.AppDatabase
 import com.example.myfinancetracker.data.model.AccountEntity
 import com.example.myfinancetracker.data.model.AccountType
+import com.example.myfinancetracker.data.model.LoanEntity
+import com.example.myfinancetracker.data.model.LoanType
 import com.example.myfinancetracker.data.model.ParseConfidence
 import com.example.myfinancetracker.data.model.PendingStatus
 import com.example.myfinancetracker.data.model.PendingTransactionEntity
@@ -105,8 +107,7 @@ class FinanceRepository(private val db: AppDatabase) {
         type: TransactionType,
         date: Long,
         category: String?,
-        note: String?,
-        personName: String? = null
+        note: String?
     ): Long {
         validateAmount(amount)
         require(db.accountDao().getById(accountId) != null) { "Selected account no longer exists" }
@@ -119,7 +120,6 @@ class FinanceRepository(private val db: AppDatabase) {
                 date = date,
                 category = category?.trim()?.takeIf { it.isNotEmpty() },
                 note = note?.trim()?.takeIf { it.isNotEmpty() },
-                counterparty = personName?.trim()?.takeIf { it.isNotEmpty() },
                 source = TransactionSource.MANUAL,
                 dedupeHash = hash
             )
@@ -136,13 +136,39 @@ class FinanceRepository(private val db: AppDatabase) {
         db.transactionDao().delete(transaction)
     }
 
-    // ---- Lending / borrowing ----------------------------------------------------------------
+    // ---- Lending / borrowing (a standalone ledger — never touches accounts or transactions) --
 
-    /** All transactions tagged with a loan category (see LoanCategories), newest first. */
-    fun observeLoans(): Flow<List<TransactionEntity>> = db.transactionDao().observeLoans()
+    fun observeLoans(): Flow<List<LoanEntity>> = db.loanDao().observeAll()
 
-    suspend fun setLoanSettled(transactionId: Long, settled: Boolean) {
-        db.transactionDao().setSettled(transactionId, settled)
+    suspend fun getLoan(id: Long): LoanEntity? = db.loanDao().getById(id)
+
+    suspend fun addLoan(personName: String, amount: Double, type: LoanType, date: Long, note: String?): Long {
+        validateAmount(amount)
+        val trimmedName = personName.trim()
+        require(trimmedName.isNotEmpty()) { "Enter who this is with" }
+        return db.loanDao().insert(
+            LoanEntity(
+                personName = trimmedName,
+                amount = amount,
+                type = type,
+                date = date,
+                note = note?.trim()?.takeIf { it.isNotEmpty() }
+            )
+        )
+    }
+
+    suspend fun updateLoan(loan: LoanEntity) {
+        validateAmount(loan.amount)
+        require(loan.personName.isNotBlank()) { "Enter who this is with" }
+        db.loanDao().update(loan)
+    }
+
+    suspend fun deleteLoan(loan: LoanEntity) {
+        db.loanDao().delete(loan)
+    }
+
+    suspend fun setLoanSettled(loanId: Long, settled: Boolean) {
+        db.loanDao().setSettled(loanId, settled)
     }
 
     private fun validateAmount(amount: Double) {

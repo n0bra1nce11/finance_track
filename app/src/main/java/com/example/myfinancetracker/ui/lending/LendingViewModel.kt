@@ -2,9 +2,11 @@ package com.example.myfinancetracker.ui.lending
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.myfinancetracker.data.model.TransactionEntity
+import com.example.myfinancetracker.data.model.LoanEntity
+import com.example.myfinancetracker.data.model.LoanType
 import com.example.myfinancetracker.data.repository.FinanceRepository
-import com.example.myfinancetracker.util.LoanCategories
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -14,7 +16,7 @@ import kotlinx.coroutines.launch
 /** One person's lending history with you: everything you've lent them or borrowed from them. */
 data class LoanPersonGroup(
     val personName: String,
-    val transactions: List<TransactionEntity>,
+    val loans: List<LoanEntity>,
     /** Positive: net amount they still owe you. Negative: net amount you still owe them. */
     val netBalance: Double
 )
@@ -32,28 +34,62 @@ class LendingViewModel(private val repository: FinanceRepository) : ViewModel() 
         .map { loans -> buildUiState(loans) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LendingUiState())
 
-    private fun buildUiState(loans: List<TransactionEntity>): LendingUiState {
-        val byPerson = loans.groupBy { it.counterparty?.trim()?.takeIf(String::isNotEmpty) ?: "Unknown" }
+    private val _errors = MutableSharedFlow<String>()
+    val errors: SharedFlow<String> = _errors
 
-        val groups = byPerson.map { (person, txs) ->
-            val lent = txs.filter { it.category == LoanCategories.LEND && !it.isSettled }.sumOf { it.amount }
-            val borrowed = txs.filter { it.category == LoanCategories.BORROW && !it.isSettled }.sumOf { it.amount }
+    private fun buildUiState(loans: List<LoanEntity>): LendingUiState {
+        val byPerson = loans.groupBy { it.personName }
+
+        val groups = byPerson.map { (person, personLoans) ->
+            val lent = personLoans.filter { it.type == LoanType.LEND && !it.isSettled }.sumOf { it.amount }
+            val borrowed = personLoans.filter { it.type == LoanType.BORROW && !it.isSettled }.sumOf { it.amount }
             LoanPersonGroup(
                 personName = person,
-                transactions = txs.sortedByDescending { it.date },
+                loans = personLoans.sortedByDescending { it.date },
                 netBalance = lent - borrowed
             )
         }.sortedByDescending { kotlin.math.abs(it.netBalance) }
 
-        val totalOwedToYou = loans.filter { it.category == LoanCategories.LEND && !it.isSettled }.sumOf { it.amount }
-        val totalYouOwe = loans.filter { it.category == LoanCategories.BORROW && !it.isSettled }.sumOf { it.amount }
+        val totalOwedToYou = loans.filter { it.type == LoanType.LEND && !it.isSettled }.sumOf { it.amount }
+        val totalYouOwe = loans.filter { it.type == LoanType.BORROW && !it.isSettled }.sumOf { it.amount }
 
         return LendingUiState(groups = groups, totalOwedToYou = totalOwedToYou, totalYouOwe = totalYouOwe, isLoading = false)
     }
 
-    fun toggleSettled(transaction: TransactionEntity) {
+    suspend fun getLoan(id: Long): LoanEntity? = repository.getLoan(id)
+
+    fun addLoan(personName: String, amount: Double, type: LoanType, date: Long, note: String?, onDone: () -> Unit) {
         viewModelScope.launch {
-            repository.setLoanSettled(transaction.id, !transaction.isSettled)
+            try {
+                repository.addLoan(personName, amount, type, date, note)
+                onDone()
+            } catch (e: IllegalArgumentException) {
+                _errors.emit(e.message ?: "Could not save this entry")
+            }
+        }
+    }
+
+    fun updateLoan(loan: LoanEntity, onDone: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                repository.updateLoan(loan)
+                onDone()
+            } catch (e: IllegalArgumentException) {
+                _errors.emit(e.message ?: "Could not save this entry")
+            }
+        }
+    }
+
+    fun deleteLoan(loan: LoanEntity, onDone: () -> Unit) {
+        viewModelScope.launch {
+            repository.deleteLoan(loan)
+            onDone()
+        }
+    }
+
+    fun toggleSettled(loan: LoanEntity) {
+        viewModelScope.launch {
+            repository.setLoanSettled(loan.id, !loan.isSettled)
         }
     }
 }

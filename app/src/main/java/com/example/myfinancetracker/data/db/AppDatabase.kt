@@ -10,9 +10,11 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.myfinancetracker.data.dao.AccountDao
+import com.example.myfinancetracker.data.dao.LoanDao
 import com.example.myfinancetracker.data.dao.PendingTransactionDao
 import com.example.myfinancetracker.data.dao.TransactionDao
 import com.example.myfinancetracker.data.model.AccountEntity
+import com.example.myfinancetracker.data.model.LoanEntity
 import com.example.myfinancetracker.data.model.PendingTransactionEntity
 import com.example.myfinancetracker.data.model.SmsIdentifierEntity
 import com.example.myfinancetracker.data.model.TransactionEntity
@@ -28,9 +30,10 @@ import com.example.myfinancetracker.data.model.TransactionEntity
         AccountEntity::class,
         SmsIdentifierEntity::class,
         TransactionEntity::class,
-        PendingTransactionEntity::class
+        PendingTransactionEntity::class,
+        LoanEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -38,14 +41,40 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun transactionDao(): TransactionDao
     abstract fun pendingTransactionDao(): PendingTransactionDao
+    abstract fun loanDao(): LoanDao
 
     companion object {
         const val CASH_ACCOUNT_NAME = "Cash"
 
-        /** Adds the loan-tracking flag used by the Lending screen; no existing data is touched. */
+        /**
+         * Historical: added an isSettled flag to transactions when loans were briefly a
+         * transaction category. That approach was replaced by the standalone `loans` table in
+         * version 3, but the column stays (unused, always false) rather than risk a lossy
+         * drop-column migration on devices with an older bundled SQLite.
+         */
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE transactions ADD COLUMN isSettled INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** Adds the standalone lending/borrowing ledger; no existing data is touched. */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `loans` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `personName` TEXT NOT NULL,
+                        `amount` REAL NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `date` INTEGER NOT NULL,
+                        `note` TEXT,
+                        `isSettled` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
             }
         }
 
@@ -60,7 +89,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         private fun build(context: Context): AppDatabase {
             return Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "finance.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)

@@ -32,4 +32,11 @@ object Destinations {
     fun smsReviewDetail(pendingId: Long) = "$SMS_REVIEW_DETAIL/$pendingId"
 
     const val SMS_PASTE = "sms_paste"
+
+    const val LOAN_ENTRY = "loan_entry"
+    const val LOAN_ENTRY_EDIT_ARG = "editId"
+    const val LOAN_ENTRY_TYPE_ARG = "type"
+    const val LOAN_ENTRY_ROUTE = "$LOAN_ENTRY?$LOAN_ENTRY_EDIT_ARG={$LOAN_ENTRY_EDIT_ARG}&$LOAN_ENTRY_TYPE_ARG={$LOAN_ENTRY_TYPE_ARG}"
+    fun loanEntry(editId: Long = -1L, type: String = "LEND") =
+        "$LOAN_ENTRY?$LOAN_ENTRY_EDIT_ARG=$editId&$LOAN_ENTRY_TYPE_ARG=$type"
 }

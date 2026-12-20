@@ -2,6 +2,7 @@
 
 package com.example.myfinancetracker.ui.lending
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -23,41 +26,56 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.myfinancetracker.data.model.TransactionEntity
+import com.example.myfinancetracker.data.model.LoanEntity
+import com.example.myfinancetracker.data.model.LoanType
 import com.example.myfinancetracker.ui.components.EmptyState
 import com.example.myfinancetracker.util.CurrencyFormat
 import com.example.myfinancetracker.util.DateUtil
-import com.example.myfinancetracker.util.LoanCategories
 
 @Composable
-fun LendingScreen(viewModel: LendingViewModel) {
+fun LendingScreen(
+    viewModel: LendingViewModel,
+    onAddLoan: (LoanType) -> Unit,
+    onOpenLoan: (Long) -> Unit
+) {
     val state by viewModel.uiState.collectAsState()
 
     Scaffold(topBar = { TopAppBar(title = { Text("Lending") }) }) { padding ->
-        if (state.groups.isEmpty()) {
-            EmptyState(
-                "Nothing here yet. When you add a transaction and pick \"Lend\" or \"Borrow\" as the " +
-                    "category, it'll show up here grouped by who it's with.",
-                modifier = Modifier.padding(padding)
-            )
-        } else {
-            Column(Modifier.fillMaxSize().padding(padding)) {
-                Card(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column {
-                            Text("You are owed", style = MaterialTheme.typography.bodyMedium)
-                            Text(CurrencyFormat.format(state.totalOwedToYou), style = MaterialTheme.typography.titleMedium)
-                        }
-                        Column {
-                            Text("You owe", style = MaterialTheme.typography.bodyMedium)
-                            Text(CurrencyFormat.format(state.totalYouOwe), style = MaterialTheme.typography.titleMedium)
-                        }
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Card(Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("You are owed", style = MaterialTheme.typography.bodyMedium)
+                        Text(CurrencyFormat.format(state.totalOwedToYou), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Column {
+                        Text("You owe", style = MaterialTheme.typography.bodyMedium)
+                        Text(CurrencyFormat.format(state.totalYouOwe), style = MaterialTheme.typography.titleMedium)
                     }
                 }
+            }
 
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Button(onClick = { onAddLoan(LoanType.LEND) }, modifier = Modifier.weight(1f)) {
+                    Text("+ Lend")
+                }
+                OutlinedButton(onClick = { onAddLoan(LoanType.BORROW) }, modifier = Modifier.weight(1f)) {
+                    Text("+ Borrow")
+                }
+            }
+
+            if (state.groups.isEmpty()) {
+                EmptyState(
+                    "Nothing here yet. Use the buttons above to record money you've lent someone or " +
+                        "borrowed from someone — it's tracked here only, separately from your accounts."
+                )
+            } else {
                 LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                     items(state.groups, key = { it.personName }) { group ->
-                        PersonGroupCard(group = group, onToggleSettled = viewModel::toggleSettled)
+                        PersonGroupCard(group = group, onToggleSettled = viewModel::toggleSettled, onOpenLoan = onOpenLoan)
                     }
                 }
             }
@@ -66,7 +84,11 @@ fun LendingScreen(viewModel: LendingViewModel) {
 }
 
 @Composable
-private fun PersonGroupCard(group: LoanPersonGroup, onToggleSettled: (TransactionEntity) -> Unit) {
+private fun PersonGroupCard(
+    group: LoanPersonGroup,
+    onToggleSettled: (LoanEntity) -> Unit,
+    onOpenLoan: (Long) -> Unit
+) {
     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -78,23 +100,26 @@ private fun PersonGroupCard(group: LoanPersonGroup, onToggleSettled: (Transactio
                 }
                 Text(balanceLabel, style = MaterialTheme.typography.bodyMedium)
             }
-            group.transactions.forEach { tx ->
+            group.loans.forEach { loan ->
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clickable { onOpenLoan(loan.id) },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(Modifier.weight(1f)) {
-                        val directionLabel = if (tx.category == LoanCategories.LEND) "You lent" else "They lent you"
+                        val directionLabel = if (loan.type == LoanType.LEND) "You lent" else "They lent you"
                         Text(
-                            "$directionLabel ${CurrencyFormat.format(tx.amount)} · ${DateUtil.formatDate(tx.date)}",
+                            "$directionLabel ${CurrencyFormat.format(loan.amount)} · ${DateUtil.formatDate(loan.date)}",
                             style = MaterialTheme.typography.bodyMedium
                         )
-                        tx.note?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
+                        loan.note?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (tx.isSettled) "Settled" else "Outstanding", style = MaterialTheme.typography.labelSmall)
-                        Checkbox(checked = tx.isSettled, onCheckedChange = { onToggleSettled(tx) })
+                        Text(if (loan.isSettled) "Settled" else "Outstanding", style = MaterialTheme.typography.labelSmall)
+                        Checkbox(checked = loan.isSettled, onCheckedChange = { onToggleSettled(loan) })
                     }
                 }
             }

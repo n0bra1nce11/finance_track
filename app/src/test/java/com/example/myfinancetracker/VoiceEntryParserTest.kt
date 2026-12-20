@@ -3,7 +3,6 @@ package com.example.myfinancetracker
 import com.example.myfinancetracker.data.model.AccountEntity
 import com.example.myfinancetracker.data.model.AccountType
 import com.example.myfinancetracker.data.model.TransactionType
-import com.example.myfinancetracker.util.LoanCategories
 import com.example.myfinancetracker.voice.VoiceEntryParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -31,23 +30,6 @@ class VoiceEntryParserTest {
         assertEquals(500.0, draft.amount)
         assertEquals(TransactionType.EXPENSE, draft.type)
         assertEquals(3L, draft.accountId)
-    }
-
-    @Test
-    fun `lend is treated as an expense tagged with the Lend category`() {
-        val draft = VoiceEntryParser.parse("lend 2000 to kiran from cash", accounts)
-        assertEquals(2000.0, draft.amount)
-        assertEquals(TransactionType.EXPENSE, draft.type)
-        assertEquals(LoanCategories.LEND, draft.category)
-        assertEquals(1L, draft.accountId)
-    }
-
-    @Test
-    fun `borrow is treated as income tagged with the Borrow category`() {
-        val draft = VoiceEntryParser.parse("borrowed 1500 from sita", accounts)
-        assertEquals(1500.0, draft.amount)
-        assertEquals(TransactionType.INCOME, draft.type)
-        assertEquals(LoanCategories.BORROW, draft.category)
     }
 
     @Test

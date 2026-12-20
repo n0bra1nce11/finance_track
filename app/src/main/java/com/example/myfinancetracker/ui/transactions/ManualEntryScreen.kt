@@ -50,7 +50,6 @@ import com.example.myfinancetracker.data.model.AccountEntity
 import com.example.myfinancetracker.data.model.TransactionType
 import com.example.myfinancetracker.util.Categories
 import com.example.myfinancetracker.util.DateUtil
-import com.example.myfinancetracker.util.LoanCategories
 import com.example.myfinancetracker.voice.VoiceEntryDraft
 import kotlinx.coroutines.launch
 
@@ -72,7 +71,6 @@ fun ManualEntryScreen(
     var dateMillis by remember { mutableStateOf(DateUtil.now()) }
     var category by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    var personName by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
     var existingTransactionId by remember { mutableStateOf<Long?>(null) }
 
@@ -97,7 +95,6 @@ fun ManualEntryScreen(
                 dateMillis = tx.date
                 category = tx.category.orEmpty()
                 note = tx.note.orEmpty()
-                personName = tx.counterparty.orEmpty()
             }
         } else {
             // A voice-parsed entry waiting to be confirmed, if the user got here by speaking
@@ -183,26 +180,6 @@ fun ManualEntryScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             )
 
-            if (LoanCategories.isLoanCategory(category)) {
-                OutlinedTextField(
-                    value = personName,
-                    onValueChange = { personName = it },
-                    label = {
-                        Text(
-                            if (category == LoanCategories.LEND) "Who did you lend this to? (required)"
-                            else "Who did you borrow this from? (required)"
-                        )
-                    },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                )
-                Text(
-                    "This will also show up in the Lending screen so you can track who owes what.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
@@ -214,17 +191,10 @@ fun ManualEntryScreen(
                 onClick = {
                     val amount = amountText.toDoubleOrNull()
                     val chosenAccountId = accountId
-                    val needsPersonName = LoanCategories.isLoanCategory(category)
                     when {
                         amount == null || amount <= 0.0 -> scope.launch { snackbarHostState.showSnackbar("Enter a valid amount greater than zero") }
                         chosenAccountId == null -> scope.launch { snackbarHostState.showSnackbar("Choose an account") }
-                        needsPersonName && personName.isBlank() -> scope.launch {
-                            snackbarHostState.showSnackbar("Enter who this loan is with")
-                        }
-                        isNew -> viewModel.addManual(
-                            chosenAccountId, amount, type, dateMillis, category, note,
-                            personName.takeIf { needsPersonName }, onDone
-                        )
+                        isNew -> viewModel.addManual(chosenAccountId, amount, type, dateMillis, category, note, onDone)
                         else -> {
                             val id = existingTransactionId
                             if (id != null) {
@@ -237,8 +207,7 @@ fun ManualEntryScreen(
                                                 type = type,
                                                 date = dateMillis,
                                                 category = category.ifBlank { null },
-                                                note = note.ifBlank { null },
-                                                counterparty = if (needsPersonName) personName.trim() else original.counterparty
+                                                note = note.ifBlank { null }
                                             ),
                                             onDone
                                         )

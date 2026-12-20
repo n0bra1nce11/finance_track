@@ -2,6 +2,7 @@ package com.example.myfinancetracker.data.db
 
 import androidx.room.TypeConverter
 import com.example.myfinancetracker.data.model.AccountType
+import com.example.myfinancetracker.data.model.LoanType
 import com.example.myfinancetracker.data.model.ParseConfidence
 import com.example.myfinancetracker.data.model.PendingStatus
 import com.example.myfinancetracker.data.model.TransactionSource
@@ -37,4 +38,10 @@ class Converters {
 
     @TypeConverter
     fun fromPendingStatus(value: PendingStatus): String = value.name
+
+    @TypeConverter
+    fun toLoanType(value: String): LoanType = LoanType.valueOf(value)
+
+    @TypeConverter
+    fun fromLoanType(value: LoanType): String = value.name
 }

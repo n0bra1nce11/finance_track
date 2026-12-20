@@ -32,3 +32,11 @@ enum class PendingStatus {
     PENDING,
     DISMISSED
 }
+
+/** Direction of a loan entry in the Lending tab — independent of the regular transaction ledger. */
+enum class LoanType {
+    /** Money you handed to someone else; they owe you. */
+    LEND,
+    /** Money someone handed you; you owe them. */
+    BORROW
+}

@@ -34,8 +34,10 @@ import com.example.myfinancetracker.ui.dashboard.DashboardScreen
 import com.example.myfinancetracker.ui.dashboard.DashboardViewModel
 import com.example.myfinancetracker.ui.insights.InsightsScreen
 import com.example.myfinancetracker.ui.insights.InsightsViewModel
+import com.example.myfinancetracker.data.model.LoanType
 import com.example.myfinancetracker.ui.lending.LendingScreen
 import com.example.myfinancetracker.ui.lending.LendingViewModel
+import com.example.myfinancetracker.ui.lending.LoanEntryScreen
 import com.example.myfinancetracker.ui.settings.SettingsScreen
 import com.example.myfinancetracker.ui.settings.SettingsViewModel
 import com.example.myfinancetracker.ui.sms.SmsPasteScreen
@@ -133,7 +135,11 @@ fun FinanceNavHost(
                 val vm: LendingViewModel = viewModel(factory = viewModelFactory {
                     initializer { LendingViewModel(repository) }
                 })
-                LendingScreen(viewModel = vm)
+                LendingScreen(
+                    viewModel = vm,
+                    onAddLoan = { type -> navController.navigate(Destinations.loanEntry(type = type.name)) },
+                    onOpenLoan = { id -> navController.navigate(Destinations.loanEntry(editId = id)) }
+                )
             }
 
             composable(Destinations.SETTINGS) {
@@ -226,6 +232,28 @@ fun FinanceNavHost(
                 })
                 SmsReviewDetailScreen(
                     pendingId = id,
+                    viewModel = vm,
+                    onDone = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = Destinations.LOAN_ENTRY_ROUTE,
+                arguments = listOf(
+                    navArgument(Destinations.LOAN_ENTRY_EDIT_ARG) { type = NavType.LongType; defaultValue = -1L },
+                    navArgument(Destinations.LOAN_ENTRY_TYPE_ARG) { type = NavType.StringType; defaultValue = "LEND" }
+                )
+            ) { backStackEntry ->
+                val editId = backStackEntry.arguments?.getLong(Destinations.LOAN_ENTRY_EDIT_ARG) ?: -1L
+                val typeArg = backStackEntry.arguments?.getString(Destinations.LOAN_ENTRY_TYPE_ARG) ?: "LEND"
+                val presetType = runCatching { LoanType.valueOf(typeArg) }.getOrDefault(LoanType.LEND)
+                val vm: LendingViewModel = viewModel(factory = viewModelFactory {
+                    initializer { LendingViewModel(repository) }
+                })
+                LoanEntryScreen(
+                    editId = editId,
+                    presetType = presetType,
                     viewModel = vm,
                     onDone = { navController.popBackStack() },
                     onBack = { navController.popBackStack() }

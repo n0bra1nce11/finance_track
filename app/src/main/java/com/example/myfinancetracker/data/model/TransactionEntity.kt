@@ -41,10 +41,9 @@ data class TransactionEntity(
     val dedupeHash: String,
     val originalMessage: String? = null,
     /**
-     * Only meaningful when [category] is a loan category (see LoanCategories) — whether this
-     * specific lend/borrow entry has been paid back. This is a tracking flag only: toggling it
-     * does not move money or create another transaction, since the real repayment (if any) is
-     * its own separate transaction.
+     * Unused leftover from an earlier design where lending was a transaction category; lending
+     * now lives entirely in its own `loans` table (see [LoanEntity]). Kept rather than dropped
+     * via a risky column-removal migration — always false for every row written today.
      */
     val isSettled: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
