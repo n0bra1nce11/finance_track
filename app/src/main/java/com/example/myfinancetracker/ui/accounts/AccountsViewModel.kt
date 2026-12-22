@@ -5,10 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.myfinancetracker.data.model.AccountEntity
 import com.example.myfinancetracker.data.model.AccountType
 import com.example.myfinancetracker.data.repository.FinanceRepository
+import com.example.myfinancetracker.util.AccountBalance
+import com.example.myfinancetracker.util.AccountBalances
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -16,6 +19,12 @@ class AccountsViewModel(private val repository: FinanceRepository) : ViewModel()
 
     val accounts: StateFlow<List<AccountEntity>> = repository.observeAllAccounts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Calculated balance per account id. */
+    val balances: StateFlow<Map<Long, AccountBalance>> =
+        combine(repository.observeAllAccounts(), repository.observeAllTransactions()) { accounts, transactions ->
+            accounts.associate { it.id to AccountBalances.compute(it, transactions) }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private val _errors = MutableSharedFlow<String>()
     val errors: SharedFlow<String> = _errors
@@ -30,12 +39,13 @@ class AccountsViewModel(private val repository: FinanceRepository) : ViewModel()
         bankName: String?,
         accountLast4: String?,
         openingBalance: Double?,
+        openingBalanceDate: Long?,
         smsPatterns: List<String>,
         onDone: () -> Unit
     ) {
         viewModelScope.launch {
             try {
-                repository.createAccount(name, bankName, AccountType.BANK, accountLast4, openingBalance, smsPatterns)
+                repository.createAccount(name, bankName, AccountType.BANK, accountLast4, openingBalance, openingBalanceDate, smsPatterns)
                 onDone()
             } catch (e: IllegalArgumentException) {
                 _errors.emit(e.message ?: "Could not create account")

@@ -61,14 +61,12 @@ private val bottomDestinations = listOf(
 fun FinanceNavHost(
     repository: FinanceRepository,
     preferences: AppPreferences,
-    startInReviewQueue: Boolean = false
+    startRoute: String? = null
 ) {
     val navController = rememberNavController()
 
-    LaunchedEffect(startInReviewQueue) {
-        if (startInReviewQueue) {
-            navController.navigate(Destinations.SMS_REVIEW_LIST)
-        }
+    LaunchedEffect(startRoute) {
+        if (startRoute != null) navController.navigate(startRoute)
     }
 
     Scaffold(

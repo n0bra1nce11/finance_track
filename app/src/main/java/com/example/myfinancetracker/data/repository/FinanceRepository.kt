@@ -1,5 +1,7 @@
 package com.example.myfinancetracker.data.repository
 
+import androidx.room.withTransaction
+import com.example.myfinancetracker.data.backup.BackupData
 import com.example.myfinancetracker.data.db.AppDatabase
 import com.example.myfinancetracker.data.model.AccountEntity
 import com.example.myfinancetracker.data.model.AccountType
@@ -14,7 +16,10 @@ import com.example.myfinancetracker.data.model.TransactionSource
 import com.example.myfinancetracker.data.model.TransactionType
 import com.example.myfinancetracker.sms.DedupeUtil
 import com.example.myfinancetracker.sms.SmsParser
+import com.example.myfinancetracker.util.DateUtil
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 /**
  * Single entry point for every read and write against the local database. UI layers never
@@ -36,6 +41,7 @@ class FinanceRepository(private val db: AppDatabase) {
         type: AccountType,
         accountLast4: String?,
         openingBalance: Double?,
+        openingBalanceDate: Long?,
         smsPatterns: List<String>
     ): Long {
         val trimmedName = name.trim()
@@ -47,7 +53,7 @@ class FinanceRepository(private val db: AppDatabase) {
                 type = type,
                 accountLast4 = accountLast4?.trim()?.takeIf { it.isNotEmpty() },
                 openingBalance = openingBalance,
-                openingBalanceDate = if (openingBalance != null) System.currentTimeMillis() else null
+                openingBalanceDate = openingBalanceDate.takeIf { openingBalance != null }
             )
         )
         smsPatterns.map { it.trim() }.filter { it.isNotEmpty() }.forEach { pattern ->
@@ -142,25 +148,39 @@ class FinanceRepository(private val db: AppDatabase) {
 
     suspend fun getLoan(id: Long): LoanEntity? = db.loanDao().getById(id)
 
-    suspend fun addLoan(personName: String, amount: Double, type: LoanType, date: Long, note: String?): Long {
-        validateAmount(amount)
-        val trimmedName = personName.trim()
-        require(trimmedName.isNotEmpty()) { "Enter who this is with" }
-        return db.loanDao().insert(
-            LoanEntity(
-                personName = trimmedName,
-                amount = amount,
-                type = type,
-                date = date,
-                note = note?.trim()?.takeIf { it.isNotEmpty() }
-            )
+    suspend fun getUnsettledLoansWithDueDate(): List<LoanEntity> = db.loanDao().getUnsettledWithDueDate()
+
+    suspend fun addLoan(
+        personName: String,
+        amount: Double,
+        type: LoanType,
+        date: Long,
+        dueDate: Long?,
+        note: String?
+    ): Long {
+        val loan = LoanEntity(
+            personName = personName.trim(),
+            amount = amount,
+            type = type,
+            date = date,
+            dueDate = dueDate,
+            note = note?.trim()?.takeIf { it.isNotEmpty() }
         )
+        validateLoan(loan)
+        return db.loanDao().insert(loan)
     }
 
     suspend fun updateLoan(loan: LoanEntity) {
+        validateLoan(loan)
+        db.loanDao().update(loan)
+    }
+
+    private fun validateLoan(loan: LoanEntity) {
         validateAmount(loan.amount)
         require(loan.personName.isNotBlank()) { "Enter who this is with" }
-        db.loanDao().update(loan)
+        require(loan.dueDate == null || DateUtil.epochDay(loan.dueDate) >= DateUtil.epochDay(loan.date)) {
+            "The due date can't be before the loan date"
+        }
     }
 
     suspend fun deleteLoan(loan: LoanEntity) {
@@ -330,11 +350,44 @@ class FinanceRepository(private val db: AppDatabase) {
     /** Lets the review screen show a human-readable diff against the suspected duplicate. */
     suspend fun getTransactionById(id: Long): TransactionEntity? = db.transactionDao().getById(id)
 
+    // ---- Backup and restore ----------------------------------------------------------------
+
+    suspend fun createBackup(): BackupData = db.withTransaction {
+        BackupData(
+            exportedAt = System.currentTimeMillis(),
+            accounts = db.accountDao().getAllOnce(),
+            smsIdentifiers = db.accountDao().getAllIdentifiers(),
+            transactions = db.transactionDao().getAllOnce(),
+            loans = db.loanDao().getAllOnce()
+        )
+    }
+
+    /**
+     * Replaces everything currently in the app with [backup]. It's one database transaction, so
+     * if any part fails the existing data stays exactly as it was. The review queue is cleared
+     * too, because its items point at accounts and transactions that no longer exist.
+     */
+    suspend fun restoreBackup(backup: BackupData) = db.withTransaction {
+        db.pendingTransactionDao().deleteAll()
+        db.loanDao().deleteAll()
+        db.accountDao().deleteAll()
+        db.accountDao().insertAll(backup.accounts)
+        db.accountDao().insertAllIdentifiers(backup.smsIdentifiers)
+        db.transactionDao().insertAll(backup.transactions)
+        db.loanDao().insertAll(backup.loans)
+        if (backup.accounts.none { it.type == AccountType.CASH }) insertCashAccount()
+    }
+
     // ---- Danger zone -----------------------------------------------------------------------
 
-    /** Erases every account, transaction, and pending item, then restores the Cash account. */
+    /** Erases every account, transaction, loan, and pending item, then restores the Cash account. */
     suspend fun wipeAllData() {
-        db.clearAllTables()
+        // Room refuses clearAllTables() on the main thread, which is where ViewModels call from.
+        withContext(Dispatchers.IO) { db.clearAllTables() }
+        insertCashAccount()
+    }
+
+    private suspend fun insertCashAccount() {
         db.accountDao().insert(AccountEntity(name = AppDatabase.CASH_ACCOUNT_NAME, type = AccountType.CASH))
     }
 }

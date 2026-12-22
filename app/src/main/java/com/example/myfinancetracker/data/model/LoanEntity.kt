@@ -16,6 +16,8 @@ data class LoanEntity(
     val amount: Double,
     val type: LoanType,
     val date: Long,
+    /** Optional day the money should be paid back; drives the overdue label and reminders. */
+    val dueDate: Long? = null,
     val note: String? = null,
     val isSettled: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()

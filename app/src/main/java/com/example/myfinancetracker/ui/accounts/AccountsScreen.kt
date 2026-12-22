@@ -2,6 +2,7 @@
 
 package com.example.myfinancetracker.ui.accounts
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -38,7 +39,9 @@ import com.example.myfinancetracker.data.model.AccountEntity
 import com.example.myfinancetracker.data.model.AccountType
 import com.example.myfinancetracker.ui.components.ConfirmDialog
 import com.example.myfinancetracker.ui.components.EmptyState
+import com.example.myfinancetracker.util.AccountBalance
 import com.example.myfinancetracker.util.CurrencyFormat
+import com.example.myfinancetracker.util.DateUtil
 import kotlinx.coroutines.launch
 
 @Composable
@@ -48,6 +51,7 @@ fun AccountsScreen(
     onEditAccount: (Long) -> Unit
 ) {
     val accounts by viewModel.accounts.collectAsState()
+    val balances by viewModel.balances.collectAsState()
     val scope = rememberCoroutineScope()
     var accountPendingDelete by remember { mutableStateOf<AccountEntity?>(null) }
     var deleteWarningCount by remember { mutableIntStateOf(0) }
@@ -65,11 +69,12 @@ fun AccountsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(16.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp)
             ) {
                 items(accounts, key = { it.id }) { account ->
                     AccountRow(
                         account = account,
+                        balance = balances[account.id],
                         onEdit = { onEditAccount(account.id) },
                         onArchiveToggle = {
                             if (account.archived) viewModel.unarchiveAccount(account)
@@ -107,6 +112,7 @@ fun AccountsScreen(
 @Composable
 private fun AccountRow(
     account: AccountEntity,
+    balance: AccountBalance?,
     onEdit: () -> Unit,
     onArchiveToggle: () -> Unit,
     onRequestDelete: () -> Unit
@@ -118,21 +124,21 @@ private fun AccountRow(
         Row(Modifier.fillMaxWidth().padding(12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(account.name, style = MaterialTheme.typography.bodyLarge)
-                val subtitle = listOfNotNull(
-                    account.bankName,
-                    account.openingBalance?.let { "Opening balance ${CurrencyFormat.format(it)}" }
-                ).joinToString(" · ").ifEmpty { if (isCash) "Built-in cash source" else "No bank name set" }
+                val subtitle = if (isCash) "Built-in cash source" else account.bankName ?: "No bank name set"
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (balance != null) BalanceText(account, balance)
                 if (account.archived) {
                     AssistChip(onClick = {}, label = { Text("Archived") })
                 }
             }
-            if (!isCash) {
+            Box {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Account options")
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${account.name}")
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(text = { Text("Edit") }, onClick = { menuExpanded = false; onEdit() })
+                    // The built-in cash account can be edited but never archived or deleted.
+                    if (isCash) return@DropdownMenu
                     DropdownMenuItem(
                         text = { Text(if (account.archived) "Unarchive" else "Archive") },
                         onClick = { menuExpanded = false; onArchiveToggle() }
@@ -142,4 +148,21 @@ private fun AccountRow(
             }
         }
     }
+}
+
+@Composable
+private fun BalanceText(account: AccountEntity, balance: AccountBalance) {
+    val amount = balance.balance
+    val explanation = when {
+        amount == null -> "Income minus expenses recorded. Edit the account to add an opening balance."
+        account.openingBalanceDate == null -> "Calculated balance"
+        else -> "Calculated balance: ${CurrencyFormat.format(account.openingBalance ?: 0.0)} on " +
+            "${DateUtil.formatDate(account.openingBalanceDate)}, plus everything recorded since"
+    }
+    Text(
+        CurrencyFormat.format(amount ?: balance.recordedNet),
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.padding(top = 8.dp)
+    )
+    Text(explanation, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

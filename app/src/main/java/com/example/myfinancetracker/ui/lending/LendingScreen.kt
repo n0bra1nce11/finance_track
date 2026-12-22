@@ -2,6 +2,8 @@
 
 package com.example.myfinancetracker.ui.lending
 
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,9 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -25,9 +31,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.myfinancetracker.data.model.LoanEntity
 import com.example.myfinancetracker.data.model.LoanType
+import com.example.myfinancetracker.reminders.LoanReminders
 import com.example.myfinancetracker.ui.components.EmptyState
 import com.example.myfinancetracker.util.CurrencyFormat
 import com.example.myfinancetracker.util.DateUtil
@@ -89,6 +97,8 @@ private fun PersonGroupCard(
     onToggleSettled: (LoanEntity) -> Unit,
     onOpenLoan: (Long) -> Unit
 ) {
+    val context = LocalContext.current
+    val today = DateUtil.epochDay(DateUtil.now())
     Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -115,9 +125,22 @@ private fun PersonGroupCard(
                             "$directionLabel ${CurrencyFormat.format(loan.amount)} · ${DateUtil.formatDate(loan.date)}",
                             style = MaterialTheme.typography.bodyMedium
                         )
+                        LoanReminders.dueLabel(loan, today)?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (LoanReminders.isOverdue(loan, today)) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         loan.note?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (loan.type == LoanType.LEND && !loan.isSettled) {
+                            IconButton(onClick = { shareReminder(context, LoanReminders.shareMessage(loan, today)) }) {
+                                Icon(Icons.Filled.Share, contentDescription = "Send ${loan.personName} a reminder")
+                            }
+                        }
                         Text(if (loan.isSettled) "Settled" else "Outstanding", style = MaterialTheme.typography.labelSmall)
                         Checkbox(checked = loan.isSettled, onCheckedChange = { onToggleSettled(loan) })
                     }
@@ -125,4 +148,10 @@ private fun PersonGroupCard(
             }
         }
     }
+}
+
+/** Opens the share sheet. The user picks the app and recipient, and can edit the text before sending. */
+private fun shareReminder(context: Context, message: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, message)
+    context.startActivity(Intent.createChooser(send, "Send reminder"))
 }

@@ -5,9 +5,8 @@ across multiple bank accounts plus a built-in Cash source, can suggest transacti
 from bank SMS (with a review step before anything questionable is saved), and never uploads
 anything anywhere.
 
-This project was built and verified in this environment: `./gradlew assembleDebug` succeeds
-and produces `app/build/outputs/apk/debug/app-debug.apk` (~17 MB), and `./gradlew
-testDebugUnitTest` passes 8/8 unit tests covering the SMS parser.
+It also tracks money lent and borrowed (with due-date reminders), charts spending, takes voice
+input, can be locked with a fingerprint or PIN, and backs up to a file you control.
 
 ## 1. Architecture overview and assumptions
 
@@ -22,7 +21,7 @@ are used directly, so no legacy per-density icon set is needed.
 **Layers:**
 
 - **`data/model`** — Room entities (`AccountEntity`, `TransactionEntity`,
-  `SmsIdentifierEntity`, `PendingTransactionEntity`) and enums.
+  `SmsIdentifierEntity`, `PendingTransactionEntity`, `LoanEntity`) and enums.
 - **`data/dao`** — Room DAOs, one per entity group.
 - **`data/db`** — `AppDatabase` (seeds a built-in "Cash" account on first run) and type
   converters.
@@ -36,8 +35,12 @@ are used directly, so no legacy per-density icon set is needed.
 - **`ui`** — one package per feature (`dashboard`, `accounts`, `transactions`, `sms`,
   `settings`), each with a `ViewModel` (exposes `StateFlow<UiState>`) and one or more
   `@Composable` screens.
-- **`notifications`** — a single local notification ("a transaction needs review"); it never
-  includes SMS content or amounts.
+- **`reminders`** — `LoanReminders` (which loans need a nudge and how it's worded, pure Kotlin)
+  and `LoanReminderReceiver` (one inexact alarm a day, between 9 and 10 am).
+- **`data/backup`** — `BackupCodec`, the JSON backup format. It checks the whole file before
+  anything is restored.
+- **`notifications`** — local notifications for the review queue and due loans. SMS content is
+  never included. Loan names and amounts are hidden when app lock is on.
 
 **Core design decisions baked into the code, and why:**
 
@@ -65,16 +68,25 @@ are used directly, so no legacy per-density icon set is needed.
   review screen (`SmsReviewDetailScreen`) shows the suspected duplicate side-by-side rather
   than silently merging or silently blocking.
 
+- **An account balance has a start date.** Balance = opening balance + every transaction dated on
+  or after the opening date. Earlier ones (say, from a 90-day inbox scan) are treated as already
+  included. Without an opening balance the app shows recorded income minus expenses and says so.
+- **Loans are a separate ledger.** They never change account balances or income/expense totals.
+- **Restore is all-or-nothing.** It replaces everything in one database transaction, so a failure
+  leaves the existing data unchanged. Backups are plain, unencrypted JSON, and leave out the
+  review queue because that holds full message text.
+
 **Assumptions made:**
 
-- Currency is INR (₹) formatting only — this is not a multi-currency app.
+- One currency, shown as "Rs" with lakh grouping. NPR, INR and Rs amounts in SMS are all read as
+  that currency; nothing is converted.
 - "Remove" a bank account is implemented as either **archive** (hide, keep transactions, fully
   reversible) or **permanent delete** (cascades to its transactions, confirmed with an exact
-  count shown first). The built-in Cash account can be archived like nothing/not deleted.
+  count shown first). The built-in Cash account can be edited, but not archived or deleted.
 - No encryption beyond Android's standard per-app sandboxing is implemented, and the app never
   claims otherwise (see the Settings screen's Privacy & Security text). `android:allowBackup`
   is `false`, so the database is never included in Android's cloud/device-transfer backup.
-- No tests, ads, or analytics SDKs are included. No `INTERNET` permission is requested at all.
+- No ads or analytics SDKs are included. No `INTERNET` permission is requested at all.
 
 ## 2. Project structure
 
@@ -105,7 +117,7 @@ MyFinanceTracker/
         │   │       ├── theme/      Color, Type, Theme
         │   │       ├── navigation/ Destinations, FinanceNavHost
         │   │       ├── components/ CommonComponents (SummaryCard, TransactionRow, ConfirmDialog…)
-        │   │       ├── dashboard/  DashboardViewModel, DashboardScreen
+        │   │       ├── dashboard/  DashboardViewModel, DashboardScreen, TransactionFilter
         │   │       ├── accounts/   AccountsViewModel, AccountsScreen, AccountEditScreen
         │   │       ├── transactions/ TransactionViewModel, ManualEntryScreen, TransactionDetailScreen
         │   │       ├── sms/        SmsReviewViewModel, SmsReviewListScreen,
@@ -150,7 +162,10 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. This ex
 was run in this environment against a freshly installed SDK and succeeded (`BUILD SUCCESSFUL`,
 APK produced, no manual fixes needed beyond what's already in this repo).
 
-To run the unit tests: `./gradlew testDebugUnitTest`.
+To run the unit tests: `./gradlew testDebugUnitTest`. The on-device tests (database migrations,
+restore, permission and picker launches) need an emulator or a spare phone:
+`./gradlew connectedDebugAndroidTest`. **That command uninstalls the app when it finishes, which
+deletes its data, so don't run it on the phone you really use.**
 
 ### Signing
 
@@ -169,6 +184,8 @@ suitable for distribution). No release signing config is included; add one in
 - **`POST_NOTIFICATIONS`** (Android 13+) — requested only if the user taps "Enable review
   notifications". Without it, the review queue still works; the user just won't get a system
   notification nudging them to open it.
+- **`USE_BIOMETRIC`** and **`RECEIVE_BOOT_COMPLETED`**: granted at install, never prompted for. Used
+  for app lock, and to re-arm the daily loan check after a restart.
 - **No `INTERNET` permission is declared at all.**
 
 **Google Play distribution limitation (important):** Google Play's "Permissions used to
@@ -251,6 +268,13 @@ Run through this on a device or emulator (API 26+) after installing the debug AP
       a possible duplicate on the review screen comparing it to the existing transaction.
 - [ ] From that duplicate warning, confirm you can still choose to add it anyway if it's
       genuinely a separate transaction.
+
+**Balances, search, lending, backup**
+- [ ] Set an opening balance with a date; confirm only transactions from that date on change it.
+- [ ] Search for a word from an old transaction; confirm it's found whatever period is selected.
+- [ ] Add a loan with a due date; confirm the notification prompt appears and the due label shows.
+- [ ] Tap the share icon on money you lent; confirm the message is right before sending it.
+- [ ] Save a backup, change something, restore it; confirm everything is back as it was.
 
 **General**
 - [ ] Force-close and reopen the app; confirm all accounts and transactions are still present

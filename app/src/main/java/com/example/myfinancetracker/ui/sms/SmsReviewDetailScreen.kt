@@ -46,6 +46,7 @@ import com.example.myfinancetracker.data.model.AccountEntity
 import com.example.myfinancetracker.data.model.PendingTransactionEntity
 import com.example.myfinancetracker.data.model.TransactionEntity
 import com.example.myfinancetracker.data.model.TransactionType
+import com.example.myfinancetracker.ui.components.DateField
 import com.example.myfinancetracker.util.CurrencyFormat
 import com.example.myfinancetracker.util.DateUtil
 import kotlinx.coroutines.launch
@@ -77,7 +78,7 @@ fun SmsReviewDetailScreen(
         viewModel.getPending(pendingId)?.let { item ->
             pending = item
             type = item.type
-            amountText = item.amount?.toString().orEmpty()
+            amountText = item.amount?.let(CurrencyFormat::toInputText).orEmpty()
             dateMillis = item.date ?: item.detectedAt
             accountId = item.suggestedAccountId
             item.possibleDuplicateOfTransactionId?.let { duplicate = viewModel.getDuplicateTransaction(it) }
@@ -151,6 +152,13 @@ fun SmsReviewDetailScreen(
                 onValueChange = { input -> if (input.matches(Regex("^\\d{0,10}(\\.\\d{0,2})?$"))) amountText = input },
                 label = { Text("Amount") },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            )
+
+            DateField(
+                label = "Date",
+                dateMillis = dateMillis,
+                onDateChange = { dateMillis = it },
+                modifier = Modifier.padding(top = 8.dp)
             )
 
             AccountPicker(

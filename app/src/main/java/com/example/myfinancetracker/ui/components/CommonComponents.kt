@@ -26,10 +26,15 @@ import com.example.myfinancetracker.util.CurrencyFormat
 import com.example.myfinancetracker.util.DateUtil
 
 @Composable
-fun SummaryCard(totalIncome: Double, totalExpense: Double, net: Double, modifier: Modifier = Modifier) {
+fun SummaryCard(title: String, totalIncome: Double, totalExpense: Double, net: Double, modifier: Modifier = Modifier) {
     Card(modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
-            Text("This period (calculated from recorded transactions, not a live bank balance)", style = MaterialTheme.typography.bodyMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Calculated from recorded transactions, not a live bank balance",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 SummaryItem("Income", totalIncome, IncomeGreen)
                 SummaryItem("Expense", totalExpense, ExpenseRed)
