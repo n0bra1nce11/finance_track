@@ -33,7 +33,7 @@ import com.example.myfinancetracker.data.model.TransactionEntity
         PendingTransactionEntity::class,
         LoanEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -78,6 +78,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** Adds the optional due date on loans; existing loans simply have none. */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE loans ADD COLUMN dueDate INTEGER")
+            }
+        }
+
+        /** Every migration, in order. Also used by the migration test. */
+        internal val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -89,7 +99,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         private fun build(context: Context): AppDatabase {
             return Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "finance.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(*MIGRATIONS)
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         super.onCreate(db)

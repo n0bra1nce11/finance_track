@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,10 +31,8 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,7 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.myfinancetracker.data.model.AccountEntity
 import com.example.myfinancetracker.data.model.TransactionType
+import com.example.myfinancetracker.ui.components.DateField
 import com.example.myfinancetracker.util.Categories
+import com.example.myfinancetracker.util.CurrencyFormat
 import com.example.myfinancetracker.util.DateUtil
 import com.example.myfinancetracker.voice.VoiceEntryDraft
 import kotlinx.coroutines.launch
@@ -71,7 +70,6 @@ fun ManualEntryScreen(
     var dateMillis by remember { mutableStateOf(DateUtil.now()) }
     var category by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
-    var showDatePicker by remember { mutableStateOf(false) }
     var existingTransactionId by remember { mutableStateOf<Long?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -91,7 +89,7 @@ fun ManualEntryScreen(
                 existingTransactionId = tx.id
                 type = tx.type
                 accountId = tx.accountId
-                amountText = tx.amount.toString()
+                amountText = CurrencyFormat.toInputText(tx.amount)
                 dateMillis = tx.date
                 category = tx.category.orEmpty()
                 note = tx.note.orEmpty()
@@ -100,7 +98,7 @@ fun ManualEntryScreen(
             // A voice-parsed entry waiting to be confirmed, if the user got here by speaking
             // instead of tapping "+". Consumed once so reopening this screen later starts blank.
             VoiceEntryDraft.consume()?.let { draft ->
-                draft.amount?.let { amountText = it.toString() }
+                draft.amount?.let { amountText = CurrencyFormat.toInputText(it) }
                 draft.type?.let { type = it }
                 draft.accountId?.let { accountId = it }
                 draft.category?.let { category = it }
@@ -151,15 +149,11 @@ fun ManualEntryScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             )
 
-            OutlinedTextField(
-                value = DateUtil.formatDate(dateMillis),
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Date") },
-                trailingIcon = {
-                    TextButton(onClick = { showDatePicker = true }) { Text("Change") }
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            DateField(
+                label = "Date",
+                dateMillis = dateMillis,
+                onDateChange = { dateMillis = it },
+                modifier = Modifier.padding(top = 8.dp)
             )
 
             Text("Category (optional)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
@@ -219,22 +213,6 @@ fun ManualEntryScreen(
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 24.dp)
             ) { Text("Save") }
-        }
-    }
-
-    if (showDatePicker) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { dateMillis = it }
-                    showDatePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
-        ) {
-            androidx.compose.material3.DatePicker(state = state)
         }
     }
 }

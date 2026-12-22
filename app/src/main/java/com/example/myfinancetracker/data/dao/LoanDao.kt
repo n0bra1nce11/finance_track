@@ -17,6 +17,18 @@ interface LoanDao {
     @Query("SELECT * FROM loans WHERE id = :id")
     suspend fun getById(id: Long): LoanEntity?
 
+    @Query("SELECT * FROM loans")
+    suspend fun getAllOnce(): List<LoanEntity>
+
+    @Query("SELECT * FROM loans WHERE isSettled = 0 AND dueDate IS NOT NULL")
+    suspend fun getUnsettledWithDueDate(): List<LoanEntity>
+
+    @Insert
+    suspend fun insertAll(loans: List<LoanEntity>)
+
+    @Query("DELETE FROM loans")
+    suspend fun deleteAll()
+
     @Insert
     suspend fun insert(loan: LoanEntity): Long
 

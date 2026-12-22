@@ -1,10 +1,13 @@
 package com.example.myfinancetracker.ui.dashboard
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,10 +19,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
@@ -31,6 +38,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Snackbar
@@ -38,16 +46,22 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.myfinancetracker.data.model.AccountEntity
@@ -55,7 +69,6 @@ import com.example.myfinancetracker.data.model.TransactionType
 import com.example.myfinancetracker.ui.components.EmptyState
 import com.example.myfinancetracker.ui.components.SummaryCard
 import com.example.myfinancetracker.ui.components.TransactionRow
-import com.example.myfinancetracker.ui.components.accountNameFor
 import com.example.myfinancetracker.voice.VoiceEntryDraft
 import com.example.myfinancetracker.voice.VoiceEntryParser
 import kotlinx.coroutines.launch
@@ -69,6 +82,8 @@ fun DashboardScreen(
     onOpenReviewQueue: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
+    val query by viewModel.query.collectAsState()
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -99,38 +114,45 @@ fun DashboardScreen(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Try: \"Add 1000 as income from Laxmi Bank\"")
         }
-        // resolveActivity() is only a hint, not a guarantee — some devices report a handler
-        // exists but then refuse to actually start it (a missing <queries> declaration, a
-        // restricted/locked-down voice-input app, OEM quirks). Never let that crash the app.
         try {
-            if (intent.resolveActivity(context.packageManager) != null) {
-                speechLauncher.launch(intent)
-            } else {
-                scope.launch { snackbarHostState.showSnackbar("Voice input isn't available on this device") }
-            }
-        } catch (e: Exception) {
-            scope.launch { snackbarHostState.showSnackbar("Couldn't open voice input on this device — add the transaction manually instead") }
+            speechLauncher.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            scope.launch { snackbarHostState.showSnackbar("This phone has no voice input app. Add the transaction with + instead.") }
         }
     }
 
+    fun closeSearch() {
+        searchOpen = false
+        viewModel.setQuery("")
+    }
+    BackHandler(enabled = searchOpen) { closeSearch() }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("My Finance Tracker") },
-                actions = {
-                    if (state.pendingReviewCount > 0) {
-                        IconButton(onClick = onOpenReviewQueue) {
-                            BadgedBox(badge = { Badge { Text(state.pendingReviewCount.toString()) } }) {
-                                Icon(Icons.Filled.NotificationsActive, contentDescription = "Transactions to review")
+            if (searchOpen) {
+                SearchBar(query = query, onQueryChange = viewModel::setQuery, onClose = { closeSearch() })
+            } else {
+                TopAppBar(
+                    title = { Text("My Finance Tracker") },
+                    actions = {
+                        IconButton(onClick = { searchOpen = true }) {
+                            Icon(Icons.Filled.Search, contentDescription = "Search transactions")
+                        }
+                        if (state.pendingReviewCount > 0) {
+                            IconButton(onClick = onOpenReviewQueue) {
+                                BadgedBox(badge = { Badge { Text(state.pendingReviewCount.toString()) } }) {
+                                    Icon(Icons.Filled.NotificationsActive, contentDescription = "Transactions to review")
+                                }
                             }
                         }
                     }
-                }
-            )
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
         floatingActionButton = {
-            Column(horizontalAlignment = Alignment.End) {
+            // Hidden while searching: with the keyboard open they'd cover the results.
+            if (!searchOpen) Column(horizontalAlignment = Alignment.End) {
                 SmallFloatingActionButton(onClick = { launchVoiceEntry() }) {
                     Icon(Icons.Filled.Mic, contentDescription = "Add transaction by voice")
                 }
@@ -141,35 +163,95 @@ fun DashboardScreen(
             }
         }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            SummaryCard(
-                totalIncome = state.totalIncome,
-                totalExpense = state.totalExpense,
-                net = state.net,
-                modifier = Modifier.padding(16.dp)
-            )
-
-            FilterRow(
-                accounts = state.accounts,
-                selectedAccountId = state.filter.accountId,
-                selectedType = state.filter.type,
-                onAccountSelected = viewModel::setAccountFilter,
-                onTypeSelected = viewModel::setTypeFilter
-            )
-
-            if (state.transactions.isEmpty()) {
-                EmptyState("No transactions in this period yet. Add one with the + button, or wait for a bank SMS to arrive.")
-            } else {
-                LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-                    items(state.transactions, key = { it.id }) { tx ->
-                        TransactionRow(
-                            transaction = tx,
-                            accountName = accountNameFor(state.accounts, tx.accountId),
-                            onClick = { onOpenTransaction(tx.id) }
-                        )
+        // One scrolling list, so the summary and filters don't squeeze the transactions on small
+        // screens. The bottom padding keeps the last row clear of the two floating buttons.
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 152.dp)
+        ) {
+            item(key = "summary") {
+                SummaryCard(
+                    title = if (state.filter.isSearching) "Search results, all dates" else state.filter.period.label,
+                    totalIncome = state.totalIncome,
+                    totalExpense = state.totalExpense,
+                    net = state.net,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
+            item(key = "filters") {
+                Column {
+                    if (!state.filter.isSearching) {
+                        PeriodRow(selected = state.filter.period, onSelected = viewModel::setPeriod)
                     }
+                    FilterRow(
+                        accounts = state.accounts,
+                        selectedAccountId = state.filter.accountId,
+                        selectedType = state.filter.type,
+                        onAccountSelected = viewModel::setAccountFilter,
+                        onTypeSelected = viewModel::setTypeFilter
+                    )
                 }
             }
+            if (state.transactions.isEmpty() && !state.isLoading) {
+                item(key = "empty") {
+                    EmptyState(
+                        if (state.filter.isSearching) "No transactions match \"${state.filter.query.trim()}\"."
+                        else "No transactions in this period yet. Add one with the + button, or wait for a bank SMS to arrive."
+                    )
+                }
+            }
+            items(state.transactions, key = { it.id }) { tx ->
+                TransactionRow(
+                    transaction = tx,
+                    accountName = state.accountNames[tx.accountId] ?: "Unknown account",
+                    onClick = { onOpenTransaction(tx.id) }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchBar(query: String, onQueryChange: (String) -> Unit, onClose: () -> Unit) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    TopAppBar(
+        title = {
+            TextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Category, note, name, account") },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent
+                ),
+                modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+            )
+        },
+        navigationIcon = {
+            IconButton(onClick = onClose) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close search")
+            }
+        },
+        actions = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Filled.Close, contentDescription = "Clear search") }
+            }
+        }
+    )
+}
+
+@Composable
+private fun PeriodRow(selected: Period, onSelected: (Period) -> Unit) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Period.entries.forEach { period ->
+            FilterChip(selected = period == selected, onClick = { onSelected(period) }, label = { Text(period.label) })
         }
     }
 }
@@ -186,7 +268,7 @@ private fun FilterRow(
     var accountMenuExpanded by remember { mutableStateOf(false) }
     val selectedAccountName = accounts.firstOrNull { it.id == selectedAccountId }?.name ?: "All accounts"
 
-    Column(Modifier.padding(horizontal = 16.dp)) {
+    Column {
         ExposedDropdownMenuBox(
             expanded = accountMenuExpanded,
             onExpandedChange = { accountMenuExpanded = it }

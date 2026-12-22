@@ -22,7 +22,15 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_APP_LOCK, false)
         set(value) = prefs.edit().putBoolean(KEY_APP_LOCK, value).apply()
 
+    /** Day number of the last loan-reminder check, so a reminder is never repeated or skipped. */
+    var lastLoanReminderDay: Long?
+        get() = if (prefs.contains(KEY_LOAN_REMINDER_DAY)) prefs.getLong(KEY_LOAN_REMINDER_DAY, 0) else null
+        set(value) = prefs.edit().apply {
+            if (value == null) remove(KEY_LOAN_REMINDER_DAY) else putLong(KEY_LOAN_REMINDER_DAY, value)
+        }.apply()
+
     companion object {
+        private const val KEY_LOAN_REMINDER_DAY = "last_loan_reminder_day"
         private const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
         private const val KEY_SMS_OPT_IN = "sms_opt_in"
         private const val KEY_APP_LOCK = "app_lock_enabled"

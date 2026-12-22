@@ -12,6 +12,8 @@
         - USE_BIOMETRIC: lets the app ask for a fingerprint/face/PIN check when "App lock" is
           turned on in Settings. This is a normal (not dangerous) permission — Android grants
           it automatically at install time, no runtime prompt is ever shown for it.
+        - RECEIVE_BOOT_COMPLETED: Android forgets scheduled alarms on restart, so this re-arms the
+          daily loan due-date check. Normal permission, granted at install.
         There is no INTERNET permission. This app never uploads SMS content, account
         details, or transaction data anywhere.
     -->
@@ -19,6 +21,7 @@
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!--
         Required on Android 11+ so the app is actually allowed to see and launch the device's
@@ -63,6 +66,15 @@
             android:permission="android.permission.BROADCAST_SMS">
             <intent-filter>
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Not exported: only the system and this app can trigger the loan due-date check. -->
+        <receiver
+            android:name=".reminders.LoanReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
     </application>

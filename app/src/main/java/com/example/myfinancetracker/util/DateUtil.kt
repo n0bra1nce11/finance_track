@@ -1,6 +1,10 @@
 package com.example.myfinancetracker.util
 
 import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -45,4 +49,27 @@ object DateUtil {
         cal.add(Calendar.DAY_OF_YEAR, -days)
         return startOfDay(cal.timeInMillis)
     }
+
+    /** Start of the month [monthsBack] months before the current one (0 = this month). */
+    fun startOfMonthsAgo(monthsBack: Int, reference: Long = now()): Long =
+        localDate(reference).withDayOfMonth(1).minusMonths(monthsBack.toLong()).toLocalMillis()
+
+    /** Calendar day number in the phone's time zone; subtract two of these to get days between. */
+    fun epochDay(millis: Long): Long = localDate(millis).toEpochDay()
+
+    /**
+     * Material's date picker works in UTC midnights. Handing it a local timestamp directly shows
+     * the previous day anywhere east of Greenwich (Nepal is UTC+5:45), so convert both ways.
+     */
+    fun toPickerMillis(localMillis: Long): Long =
+        localDate(localMillis).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+
+    fun fromPickerMillis(pickerMillis: Long): Long =
+        Instant.ofEpochMilli(pickerMillis).atZone(ZoneOffset.UTC).toLocalDate().toLocalMillis()
+
+    private fun localDate(millis: Long): LocalDate =
+        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+
+    private fun LocalDate.toLocalMillis(): Long =
+        atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }

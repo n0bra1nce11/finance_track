@@ -31,6 +31,12 @@ interface TransactionDao {
     )
     suspend fun findSimilar(accountId: Long, amount: Double, fromDate: Long, toDate: Long): List<TransactionEntity>
 
+    @Query("SELECT * FROM transactions")
+    suspend fun getAllOnce(): List<TransactionEntity>
+
+    @Insert
+    suspend fun insertAll(transactions: List<TransactionEntity>)
+
     @Insert
     suspend fun insert(transaction: TransactionEntity): Long
 

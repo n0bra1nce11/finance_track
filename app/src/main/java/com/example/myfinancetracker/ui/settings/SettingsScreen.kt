@@ -47,6 +47,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.myfinancetracker.security.BiometricAuthHelper
 import com.example.myfinancetracker.ui.components.ConfirmDialog
+import com.example.myfinancetracker.util.DateUtil
 
 private fun hasReceiveSmsPermission(context: android.content.Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) ==
@@ -117,6 +118,17 @@ fun SettingsScreen(
         else permissionDeniedMessage = "Inbox scan needs the 'Read SMS' permission. You can paste messages individually instead."
     }
 
+    val pendingRestore by viewModel.pendingRestore.collectAsState()
+    val backupMessage by viewModel.backupMessage.collectAsState()
+
+    // The system file picker grants access to the one chosen file, so no storage permission is needed.
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) viewModel.exportBackup(context.contentResolver, uri)
+    }
+    val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.openBackup(context.contentResolver, uri)
+    }
+
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     Scaffold(topBar = { TopAppBar(title = { Text("Settings") }) }) { padding ->
@@ -176,7 +188,7 @@ fun SettingsScreen(
                 OutlinedButton(
                     onClick = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
                     modifier = Modifier.padding(top = 8.dp)
-                ) { Text("Enable review notifications") }
+                ) { Text("Enable notifications") }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
@@ -219,6 +231,22 @@ fun SettingsScreen(
                         }
                     }
                 )
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+
+            SectionTitle("Backup")
+            Text(
+                "Your data exists only on this phone, so save a backup in case you lose or reset it. The file contains your " +
+                    "accounts, transactions and loans, and is not encrypted. Messages still waiting for review aren't included.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    exportLauncher.launch("finance-backup-${java.time.LocalDate.now()}.json")
+                }) { Text("Save backup") }
+                // Some file apps don't label .json files as JSON, so accept anything and check the content.
+                OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("*/*")) }) { Text("Restore") }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
@@ -309,6 +337,27 @@ fun SettingsScreen(
         )
     }
 
+    pendingRestore?.let { backup ->
+        ConfirmDialog(
+            title = "Replace everything with this backup?",
+            message = "Backup from ${DateUtil.formatDateTime(backup.exportedAt)}: ${viewModel.describe(backup)}.\n\n" +
+                "Everything now in the app, including messages waiting for review, will be deleted and replaced. " +
+                "This cannot be undone.",
+            confirmLabel = "Replace",
+            onConfirm = viewModel::confirmRestore,
+            onDismiss = viewModel::cancelRestore
+        )
+    }
+
+    backupMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = viewModel::clearBackupMessage,
+            title = { Text("Backup") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = viewModel::clearBackupMessage) { Text("OK") } }
+        )
+    }
+
     if (showNoDeviceLockMessage) {
         AlertDialog(
             onDismissRequest = { showNoDeviceLockMessage = false },
@@ -326,7 +375,7 @@ fun SettingsScreen(
     if (showWipeConfirm) {
         ConfirmDialog(
             title = "Erase all app data?",
-            message = "This permanently deletes every account and transaction stored by this app on this device. This cannot be undone.",
+            message = "This permanently deletes every account, transaction and loan stored by this app on this device. This cannot be undone.",
             confirmLabel = "Erase",
             onConfirm = {
                 showWipeConfirm = false

@@ -58,10 +58,18 @@ class LendingViewModel(private val repository: FinanceRepository) : ViewModel() 
 
     suspend fun getLoan(id: Long): LoanEntity? = repository.getLoan(id)
 
-    fun addLoan(personName: String, amount: Double, type: LoanType, date: Long, note: String?, onDone: () -> Unit) {
+    fun addLoan(
+        personName: String,
+        amount: Double,
+        type: LoanType,
+        date: Long,
+        dueDate: Long?,
+        note: String?,
+        onDone: () -> Unit
+    ) {
         viewModelScope.launch {
             try {
-                repository.addLoan(personName, amount, type, date, note)
+                repository.addLoan(personName, amount, type, date, dueDate, note)
                 onDone()
             } catch (e: IllegalArgumentException) {
                 _errors.emit(e.message ?: "Could not save this entry")

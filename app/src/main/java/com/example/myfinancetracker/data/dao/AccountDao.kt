@@ -27,6 +27,19 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE id = :id")
     fun observeById(id: Long): Flow<AccountEntity?>
 
+    @Query("SELECT * FROM accounts")
+    suspend fun getAllOnce(): List<AccountEntity>
+
+    @Insert
+    suspend fun insertAll(accounts: List<AccountEntity>)
+
+    @Insert
+    suspend fun insertAllIdentifiers(identifiers: List<SmsIdentifierEntity>)
+
+    /** Also removes every transaction and SMS identifier, through the foreign-key cascade. */
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAll()
+
     @Insert
     suspend fun insert(account: AccountEntity): Long
 

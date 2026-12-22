@@ -7,6 +7,7 @@ import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.fragment.app.FragmentActivity
 import com.example.myfinancetracker.security.AppLockGate
+import com.example.myfinancetracker.ui.navigation.Destinations
 import com.example.myfinancetracker.ui.navigation.FinanceNavHost
 import com.example.myfinancetracker.ui.theme.MyFinanceTrackerTheme
 
@@ -21,7 +22,9 @@ class MainActivity : FragmentActivity() {
         val container = (application as FinanceApp).container
         applyScreenshotProtection(container.preferences.blockScreenshots)
 
-        val openReviewQueue = intent?.getBooleanExtra(EXTRA_OPEN_REVIEW, false) ?: false
+        // Only on a fresh start: after a rotation the navigation state is restored by itself, and
+        // following the notification again would stack a second copy of the screen.
+        val startRoute = if (savedInstanceState == null) requestedDestination()?.route else null
 
         setContent {
             MyFinanceTrackerTheme {
@@ -29,7 +32,7 @@ class MainActivity : FragmentActivity() {
                     FinanceNavHost(
                         repository = container.repository,
                         preferences = container.preferences,
-                        startInReviewQueue = openReviewQueue
+                        startRoute = startRoute
                     )
                 }
             }
@@ -50,12 +53,24 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    companion object {
-        private const val EXTRA_OPEN_REVIEW = "open_review"
+    // The activity is exported, so any app can send extras: accept known destinations only.
+    private fun requestedDestination(): Destination? {
+        val name = intent?.getStringExtra(EXTRA_DESTINATION)
+        return Destination.entries.firstOrNull { it.name == name }
+    }
 
-        fun newReviewIntent(context: Context): Intent =
+    /** Screens a notification can open directly. */
+    enum class Destination(val route: String) {
+        REVIEW_QUEUE(Destinations.SMS_REVIEW_LIST),
+        LENDING(Destinations.LENDING)
+    }
+
+    companion object {
+        private const val EXTRA_DESTINATION = "destination"
+
+        fun newIntent(context: Context, destination: Destination): Intent =
             Intent(context, MainActivity::class.java).apply {
-                putExtra(EXTRA_OPEN_REVIEW, true)
+                putExtra(EXTRA_DESTINATION, destination.name)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
     }

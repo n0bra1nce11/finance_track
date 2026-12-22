@@ -2,6 +2,10 @@
 
 package com.example.myfinancetracker.ui.lending
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,9 +16,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -24,9 +28,7 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,10 +37,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.myfinancetracker.data.model.LoanEntity
 import com.example.myfinancetracker.data.model.LoanType
+import com.example.myfinancetracker.notifications.NotificationHelper
 import com.example.myfinancetracker.ui.components.ConfirmDialog
+import com.example.myfinancetracker.ui.components.DateField
+import com.example.myfinancetracker.util.CurrencyFormat
 import com.example.myfinancetracker.util.DateUtil
 import kotlinx.coroutines.launch
 
@@ -56,10 +62,16 @@ fun LoanEntryScreen(
     var personName by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
     var dateMillis by remember { mutableStateOf(DateUtil.now()) }
+    var dueDateMillis by remember { mutableStateOf<Long?>(null) }
     var note by remember { mutableStateOf("") }
-    var showDatePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var existingLoan by remember { mutableStateOf<LoanEntity?>(null) }
+
+    val context = LocalContext.current
+    var notificationsEnabled by remember { mutableStateOf(NotificationHelper.areEnabled(context)) }
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationsEnabled = NotificationHelper.areEnabled(context)
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -70,8 +82,9 @@ fun LoanEntryScreen(
                 existingLoan = loan
                 type = loan.type
                 personName = loan.personName
-                amountText = loan.amount.toString()
+                amountText = CurrencyFormat.toInputText(loan.amount)
                 dateMillis = loan.date
+                dueDateMillis = loan.dueDate
                 note = loan.note.orEmpty()
             }
         }
@@ -129,14 +142,38 @@ fun LoanEntryScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             )
 
-            OutlinedTextField(
-                value = DateUtil.formatDate(dateMillis),
-                onValueChange = {},
-                readOnly = true,
-                label = { Text("Date") },
-                trailingIcon = { TextButton(onClick = { showDatePicker = true }) { Text("Change") } },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            DateField(
+                label = if (type == LoanType.LEND) "Date lent" else "Date borrowed",
+                dateMillis = dateMillis,
+                onDateChange = { dateMillis = it },
+                modifier = Modifier.padding(top = 8.dp)
             )
+
+            DateField(
+                label = "Due date (optional)",
+                dateMillis = dueDateMillis,
+                onDateChange = {
+                    dueDateMillis = it
+                    if (!notificationsEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
+                onClear = { dueDateMillis = null },
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            dueDateMillis?.let { due ->
+                val isFuture = DateUtil.epochDay(due) > DateUtil.epochDay(DateUtil.now())
+                Text(
+                    when {
+                        notificationsEnabled && isFuture -> "You'll get a reminder on this day, then once a week until you mark it settled."
+                        notificationsEnabled -> "You'll get a reminder once a week until you mark it settled."
+                        else -> "Notifications are off for this app, so you won't be reminded. The due date still shows in the Lending tab."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (notificationsEnabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
 
             OutlinedTextField(
                 value = note,
@@ -157,7 +194,7 @@ fun LoanEntryScreen(
                     when {
                         amount == null || amount <= 0.0 -> scope.launch { snackbarHostState.showSnackbar("Enter a valid amount greater than zero") }
                         personName.isBlank() -> scope.launch { snackbarHostState.showSnackbar("Enter who this is with") }
-                        isNew -> viewModel.addLoan(personName, amount, type, dateMillis, note, onDone)
+                        isNew -> viewModel.addLoan(personName, amount, type, dateMillis, dueDateMillis, note, onDone)
                         else -> existingLoan?.let { original ->
                             viewModel.updateLoan(
                                 original.copy(
@@ -165,6 +202,7 @@ fun LoanEntryScreen(
                                     amount = amount,
                                     type = type,
                                     date = dateMillis,
+                                    dueDate = dueDateMillis,
                                     note = note.ifBlank { null }
                                 ),
                                 onDone
@@ -174,22 +212,6 @@ fun LoanEntryScreen(
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
             ) { Text("Save") }
-        }
-    }
-
-    if (showDatePicker) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = dateMillis)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { dateMillis = it }
-                    showDatePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = { TextButton(onClick = { showDatePicker = false }) { Text("Cancel") } }
-        ) {
-            androidx.compose.material3.DatePicker(state = state)
         }
     }
 

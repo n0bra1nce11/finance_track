@@ -1,76 +1,94 @@
 package com.example.myfinancetracker.notifications
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import com.example.myfinancetracker.MainActivity
 import com.example.myfinancetracker.R
 
-/**
- * Posts a local notification when a parsed SMS needs the user's attention. No notification
- * ever includes SMS content or financial amounts — only a generic prompt to open the app.
- */
+/** Local notifications only. SMS content is never included in any of them. */
 object NotificationHelper {
-    private const val CHANNEL_ID = "review_queue"
-    private const val NOTIFICATION_ID = 1001
+    private const val REVIEW_CHANNEL_ID = "review_queue"
+    private const val LOANS_CHANNEL_ID = "loan_reminders"
+    private const val REVIEW_NOTIFICATION_ID = 1001
+    private const val LOANS_NOTIFICATION_ID = 1002
 
-    fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Transactions to review",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Shown when a bank message needs your confirmation before it's recorded."
-            }
-            val manager = context.getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(channel)
-        }
+    fun ensureChannels(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.createNotificationChannels(
+            listOf(
+                NotificationChannel(
+                    REVIEW_CHANNEL_ID, "Transactions to review", NotificationManager.IMPORTANCE_DEFAULT
+                ).apply { description = "Shown when a bank message needs your confirmation before it's recorded." },
+                NotificationChannel(
+                    LOANS_CHANNEL_ID, "Loan reminders", NotificationManager.IMPORTANCE_DEFAULT
+                ).apply { description = "Shown when money you lent or borrowed is due." }
+            )
+        )
     }
 
+    fun areEnabled(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
     fun notifyReviewNeeded(context: Context, pendingCount: Int) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ActivityCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
-        }
-
-        val intent = MainActivity.newReviewIntent(context)
-        val pendingIntent = android.app.PendingIntent.getActivity(
-            context,
-            0,
-            intent,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+        val notification = builder(context, REVIEW_CHANNEL_ID, MainActivity.Destination.REVIEW_QUEUE)
             .setContentTitle("Transaction needs review")
             .setContentText(
                 if (pendingCount == 1) "1 message is waiting for your confirmation"
                 else "$pendingCount messages are waiting for your confirmation"
             )
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
             .build()
-
-        NotificationManagerCompatSafe.notify(context, NOTIFICATION_ID, notification)
+        post(context, REVIEW_NOTIFICATION_ID, notification)
     }
-}
 
-/** Tiny wrapper so a SecurityException from a revoked permission can never crash the receiver. */
-private object NotificationManagerCompatSafe {
-    fun notify(context: Context, id: Int, notification: android.app.Notification) {
-        try {
-            androidx.core.app.NotificationManagerCompat.from(context).notify(id, notification)
+    /**
+     * Names and amounts are kept off a lock screen set to hide sensitive content, and left out
+     * altogether when [hideDetails] is true (the user has turned on app lock).
+     *
+     * @return false when notifications are switched off, so nothing was shown.
+     */
+    fun notifyLoansDue(context: Context, lines: List<String>, hideDetails: Boolean): Boolean {
+        val title = if (lines.size == 1) "A loan is due" else "${lines.size} loans are due"
+        val generic = builder(context, LOANS_CHANNEL_ID, MainActivity.Destination.LENDING)
+            .setContentTitle(title)
+            .setContentText("Open the app to see the details")
+            .build()
+        val notification = if (hideDetails) generic else {
+            builder(context, LOANS_CHANNEL_ID, MainActivity.Destination.LENDING)
+                .setContentTitle(title)
+                .setContentText(lines.first())
+                .setStyle(NotificationCompat.InboxStyle().also { style -> lines.forEach(style::addLine) })
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(generic)
+                .build()
+        }
+        return post(context, LOANS_NOTIFICATION_ID, notification)
+    }
+
+    private fun builder(context: Context, channelId: String, destination: MainActivity.Destination) =
+        NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setAutoCancel(true)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    context,
+                    // Extras alone don't make two PendingIntents distinct, so each needs its own code.
+                    destination.ordinal,
+                    MainActivity.newIntent(context, destination),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
+
+    private fun post(context: Context, id: Int, notification: Notification): Boolean {
+        if (!areEnabled(context)) return false
+        return try {
+            NotificationManagerCompat.from(context).notify(id, notification)
+            true
         } catch (e: SecurityException) {
-            // Permission revoked between the check and the call; nothing to do.
+            false // Permission revoked between the check and the call.
         }
     }
 }
