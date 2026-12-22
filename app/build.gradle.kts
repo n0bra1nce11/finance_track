@@ -19,6 +19,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Lets the migration test open databases created by older app versions.
+    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -74,8 +77,14 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.biometric)
+    // biometric 1.1.0 drags in fragment 1.2.5, whose FragmentActivity throws "Can only use lower
+    // 16 bits for requestCode" for every rememberLauncherForActivityResult launch: the mic
+    // button, permission prompts, file pickers. Don't remove this.
+    implementation(libs.androidx.fragment)
 
     testImplementation(libs.junit)
+    testImplementation(libs.org.json) // Android's own org.json is only a stub in local unit tests
+    androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
