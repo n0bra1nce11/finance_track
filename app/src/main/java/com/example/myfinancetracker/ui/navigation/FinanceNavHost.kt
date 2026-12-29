@@ -48,6 +48,8 @@ import com.example.myfinancetracker.ui.transactions.ManualEntryScreen
 import com.example.myfinancetracker.ui.transactions.TransactionDetailScreen
 import com.example.myfinancetracker.ui.transactions.TransactionViewModel
 import com.example.myfinancetracker.util.AppPreferences
+import com.example.myfinancetracker.ui.tools.FinanceToolsScreen
+import com.example.myfinancetracker.ui.tools.FinanceToolsViewModel
 
 private val bottomDestinations = listOf(
     Destinations.DASHBOARD to ("Home" to Icons.Filled.Home),
@@ -107,7 +109,8 @@ fun FinanceNavHost(
                     viewModel = vm,
                     onAddManual = { navController.navigate(Destinations.manualEntry()) },
                     onOpenTransaction = { id -> navController.navigate(Destinations.transactionDetail(id)) },
-                    onOpenReviewQueue = { navController.navigate(Destinations.SMS_REVIEW_LIST) }
+                    onOpenReviewQueue = { navController.navigate(Destinations.SMS_REVIEW_LIST) },
+                    onOpenTools = { navController.navigate(Destinations.financeTools()) }
                 )
             }
 
@@ -136,7 +139,8 @@ fun FinanceNavHost(
                 LendingScreen(
                     viewModel = vm,
                     onAddLoan = { type -> navController.navigate(Destinations.loanEntry(type = type.name)) },
-                    onOpenLoan = { id -> navController.navigate(Destinations.loanEntry(editId = id)) }
+                    onOpenLoan = { id -> navController.navigate(Destinations.loanEntry(editId = id)) },
+                    onOpenRepayments = { navController.navigate(Destinations.financeTools("Repayments")) }
                 )
             }
 
@@ -144,11 +148,21 @@ fun FinanceNavHost(
                 val vm: SettingsViewModel = viewModel(factory = viewModelFactory {
                     initializer { SettingsViewModel(repository, preferences) }
                 })
-                SettingsScreen(viewModel = vm, onDataWiped = {
+                SettingsScreen(viewModel = vm, onOpenTools = { navController.navigate(Destinations.financeTools()) }, onDataWiped = {
                     navController.navigate(Destinations.DASHBOARD) {
                         popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
                     }
                 })
+            }
+
+            composable(Destinations.FINANCE_TOOLS_ROUTE, arguments = listOf(navArgument(Destinations.FINANCE_TOOLS_ARG) {
+                type = NavType.StringType; defaultValue = "Transfers"
+            })) { entry ->
+                val vm: FinanceToolsViewModel = viewModel(factory = viewModelFactory {
+                    initializer { FinanceToolsViewModel(repository) }
+                })
+                FinanceToolsScreen(vm, entry.arguments?.getString(Destinations.FINANCE_TOOLS_ARG) ?: "Transfers",
+                    onBack = { navController.popBackStack() })
             }
 
             composable(

@@ -5,11 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.myfinancetracker.data.model.LoanEntity
 import com.example.myfinancetracker.data.model.LoanType
 import com.example.myfinancetracker.data.repository.FinanceRepository
+import com.example.myfinancetracker.util.FinanceCalculations
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -29,20 +31,24 @@ data class LendingUiState(
 )
 
 class LendingViewModel(private val repository: FinanceRepository) : ViewModel() {
+    val repayments = repository.observeRepayments()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val uiState: StateFlow<LendingUiState> = repository.observeLoans()
-        .map { loans -> buildUiState(loans) }
+    val uiState: StateFlow<LendingUiState> = combine(repository.observeLoans(), repository.observeRepayments()) { loans, repayments ->
+        buildUiState(loans, repayments)
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LendingUiState())
 
     private val _errors = MutableSharedFlow<String>()
     val errors: SharedFlow<String> = _errors
 
-    private fun buildUiState(loans: List<LoanEntity>): LendingUiState {
+    private fun buildUiState(loans: List<LoanEntity>, repayments: List<com.example.myfinancetracker.data.model.LoanRepaymentEntity>): LendingUiState {
+        fun remaining(loan: LoanEntity): Double = FinanceCalculations.remainingLoan(loan, repayments)
         val byPerson = loans.groupBy { it.personName }
 
         val groups = byPerson.map { (person, personLoans) ->
-            val lent = personLoans.filter { it.type == LoanType.LEND && !it.isSettled }.sumOf { it.amount }
-            val borrowed = personLoans.filter { it.type == LoanType.BORROW && !it.isSettled }.sumOf { it.amount }
+            val lent = personLoans.filter { it.type == LoanType.LEND }.sumOf(::remaining)
+            val borrowed = personLoans.filter { it.type == LoanType.BORROW }.sumOf(::remaining)
             LoanPersonGroup(
                 personName = person,
                 loans = personLoans.sortedByDescending { it.date },
@@ -50,8 +56,8 @@ class LendingViewModel(private val repository: FinanceRepository) : ViewModel() 
             )
         }.sortedByDescending { kotlin.math.abs(it.netBalance) }
 
-        val totalOwedToYou = loans.filter { it.type == LoanType.LEND && !it.isSettled }.sumOf { it.amount }
-        val totalYouOwe = loans.filter { it.type == LoanType.BORROW && !it.isSettled }.sumOf { it.amount }
+        val totalOwedToYou = loans.filter { it.type == LoanType.LEND }.sumOf(::remaining)
+        val totalYouOwe = loans.filter { it.type == LoanType.BORROW }.sumOf(::remaining)
 
         return LendingUiState(groups = groups, totalOwedToYou = totalOwedToYou, totalYouOwe = totalYouOwe, isLoading = false)
     }

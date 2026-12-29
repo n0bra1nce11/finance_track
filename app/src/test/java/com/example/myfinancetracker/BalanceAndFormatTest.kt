@@ -3,6 +3,7 @@ package com.example.myfinancetracker
 import com.example.myfinancetracker.data.model.AccountEntity
 import com.example.myfinancetracker.data.model.AccountType
 import com.example.myfinancetracker.data.model.TransactionType
+import com.example.myfinancetracker.data.model.TransferEntity
 import com.example.myfinancetracker.util.AccountBalances
 import com.example.myfinancetracker.util.CurrencyFormat
 import com.example.myfinancetracker.util.DateUtil
@@ -38,6 +39,17 @@ class BalanceAndFormatTest {
         val result = AccountBalances.compute(account.copy(openingBalance = null), listOf(tx(date = at(2026, 12, 12))))
         assertNull(result.balance)
         assertEquals(-100.0, result.recordedNet, 0.001)
+    }
+
+    @Test
+    fun `transfers change each account balance without an income or expense entry`() {
+        val cash = AccountEntity(id = 2, name = "Cash", type = AccountType.CASH, openingBalance = 1000.0)
+        val transfer = TransferEntity(id = 1, fromAccountId = cash.id, toAccountId = account.id,
+            amount = 250.0, date = at(2026, 12, 12))
+        assertEquals(750.0, AccountBalances.compute(cash, emptyList(), listOf(transfer)).balance!!, 0.001)
+        assertEquals(5250.0, AccountBalances.compute(account, emptyList(), listOf(transfer)).balance!!, 0.001)
+        val older = transfer.copy(id = 2, amount = 100.0, date = at(2026, 12, 9))
+        assertEquals(5250.0, AccountBalances.compute(account, emptyList(), listOf(transfer, older)).balance!!, 0.001)
     }
 
     @Test

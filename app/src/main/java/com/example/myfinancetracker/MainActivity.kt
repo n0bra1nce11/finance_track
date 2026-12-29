@@ -62,7 +62,8 @@ class MainActivity : FragmentActivity() {
     /** Screens a notification can open directly. */
     enum class Destination(val route: String) {
         REVIEW_QUEUE(Destinations.SMS_REVIEW_LIST),
-        LENDING(Destinations.LENDING)
+        LENDING(Destinations.LENDING),
+        BUDGETS(Destinations.financeTools("Budgets"))
     }
 
     companion object {

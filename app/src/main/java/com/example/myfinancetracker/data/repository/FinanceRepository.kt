@@ -1,5 +1,6 @@
 package com.example.myfinancetracker.data.repository
 
+import android.content.Context
 import androidx.room.withTransaction
 import com.example.myfinancetracker.data.backup.BackupData
 import com.example.myfinancetracker.data.db.AppDatabase
@@ -14,19 +15,33 @@ import com.example.myfinancetracker.data.model.SmsIdentifierEntity
 import com.example.myfinancetracker.data.model.TransactionEntity
 import com.example.myfinancetracker.data.model.TransactionSource
 import com.example.myfinancetracker.data.model.TransactionType
+import com.example.myfinancetracker.data.model.TransferEntity
+import com.example.myfinancetracker.data.model.LoanRepaymentEntity
+import com.example.myfinancetracker.data.model.CategoryBudgetEntity
+import com.example.myfinancetracker.data.model.RecurringTemplateEntity
+import com.example.myfinancetracker.data.model.ReconciliationEntity
+import com.example.myfinancetracker.data.model.CategoryRuleEntity
+import com.example.myfinancetracker.util.AccountBalances
+import com.example.myfinancetracker.util.FinanceCalculations
+import com.example.myfinancetracker.util.AppPreferences
+import com.example.myfinancetracker.util.RecurringSchedule
+import com.example.myfinancetracker.notifications.NotificationHelper
 import com.example.myfinancetracker.sms.DedupeUtil
 import com.example.myfinancetracker.sms.SmsParser
 import com.example.myfinancetracker.util.DateUtil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Single entry point for every read and write against the local database. UI layers never
  * touch Room directly. All amounts and dates are validated here before anything is persisted;
  * nothing in this class ever talks to the network.
  */
-class FinanceRepository(private val db: AppDatabase) {
+class FinanceRepository(private val db: AppDatabase, private val context: Context? = null) {
 
     // ---- Accounts -----------------------------------------------------------------------
 
@@ -78,7 +93,9 @@ class FinanceRepository(private val db: AppDatabase) {
         db.accountDao().getIdentifiersForAccount(accountId).map { it.pattern }
 
     suspend fun transactionCountForAccount(accountId: Long): Int =
-        db.transactionDao().countForAccount(accountId)
+        db.transactionDao().countForAccount(accountId) + db.extrasDao().transfers().count {
+            it.fromAccountId == accountId || it.toAccountId == accountId
+        }
 
     /** Hides the account from pickers/lists but keeps its transactions intact. Reversible. */
     suspend fun archiveAccount(account: AccountEntity) {
@@ -118,7 +135,7 @@ class FinanceRepository(private val db: AppDatabase) {
         validateAmount(amount)
         require(db.accountDao().getById(accountId) != null) { "Selected account no longer exists" }
         val hash = DedupeUtil.fingerprint("manual:$accountId", type, amount, date, null)
-        return db.transactionDao().insert(
+        val id = db.transactionDao().insert(
             TransactionEntity(
                 accountId = accountId,
                 amount = amount,
@@ -130,12 +147,15 @@ class FinanceRepository(private val db: AppDatabase) {
                 dedupeHash = hash
             )
         )
+        maybeNotifyBudget(category, date)
+        return id
     }
 
     suspend fun updateTransaction(transaction: TransactionEntity) {
         validateAmount(transaction.amount)
         require(db.accountDao().getById(transaction.accountId) != null) { "Selected account no longer exists" }
         db.transactionDao().update(transaction)
+        maybeNotifyBudget(transaction.category, transaction.date)
     }
 
     suspend fun deleteTransaction(transaction: TransactionEntity) {
@@ -170,9 +190,13 @@ class FinanceRepository(private val db: AppDatabase) {
         return db.loanDao().insert(loan)
     }
 
-    suspend fun updateLoan(loan: LoanEntity) {
+    suspend fun updateLoan(loan: LoanEntity) = db.withTransaction {
         validateLoan(loan)
-        db.loanDao().update(loan)
+        val paid = db.extrasDao().repayments().filter { it.loanId == loan.id }.sumOf { it.amount }
+        require(paid <= loan.amount + 0.000001) {
+            "Loan amount cannot be less than repayments already recorded"
+        }
+        db.loanDao().update(if (paid > 0) loan.copy(isSettled = paid >= loan.amount - 0.000001) else loan)
     }
 
     private fun validateLoan(loan: LoanEntity) {
@@ -225,6 +249,7 @@ class FinanceRepository(private val db: AppDatabase) {
 
         if (canAutoAdd) {
             val accountId = (match as AccountMatch.Single).accountId
+            val category = suggestCategory(sender, parsed.counterparty)
             db.transactionDao().insert(
                 TransactionEntity(
                     accountId = accountId,
@@ -232,12 +257,14 @@ class FinanceRepository(private val db: AppDatabase) {
                     type = parsed.type!!,
                     date = date,
                     source = TransactionSource.SMS_AUTO,
+                    category = category,
                     referenceId = parsed.referenceId,
                     counterparty = parsed.counterparty,
                     smsSender = sender.trim().takeIf { it.isNotEmpty() },
                     dedupeHash = hash
                 )
             )
+            maybeNotifyBudget(category, date)
             return SmsIngestOutcome.AUTO_ADDED
         }
 
@@ -333,6 +360,7 @@ class FinanceRepository(private val db: AppDatabase) {
             )
         )
         db.pendingTransactionDao().delete(pending)
+        maybeNotifyBudget(category, date)
         return id
     }
 
@@ -350,6 +378,155 @@ class FinanceRepository(private val db: AppDatabase) {
     /** Lets the review screen show a human-readable diff against the suspected duplicate. */
     suspend fun getTransactionById(id: Long): TransactionEntity? = db.transactionDao().getById(id)
 
+    // ---- Additional local finance tools ----------------------------------------------------
+
+    fun observeTransfers(): Flow<List<TransferEntity>> = db.extrasDao().observeTransfers()
+    fun observeRepayments(): Flow<List<LoanRepaymentEntity>> = db.extrasDao().observeRepayments()
+    fun observeBudgets(): Flow<List<CategoryBudgetEntity>> = db.extrasDao().observeBudgets()
+    fun observeRecurring(): Flow<List<RecurringTemplateEntity>> = db.extrasDao().observeRecurring()
+    fun observeReconciliations(): Flow<List<ReconciliationEntity>> = db.extrasDao().observeReconciliations()
+    fun observeRules(): Flow<List<CategoryRuleEntity>> = db.extrasDao().observeRules()
+
+    suspend fun saveTransfer(item: TransferEntity): Long = db.withTransaction {
+        validateAmount(item.amount)
+        require(item.fromAccountId != item.toAccountId) { "Choose two different accounts" }
+        require(db.accountDao().getById(item.fromAccountId) != null && db.accountDao().getById(item.toAccountId) != null) { "An account no longer exists" }
+        if (item.id == 0L) db.extrasDao().insertTransfer(item) else {
+            db.extrasDao().updateTransfer(item)
+            item.id
+        }
+    }
+
+    suspend fun deleteTransfer(item: TransferEntity) = db.extrasDao().deleteTransfer(item)
+
+    suspend fun saveRepayment(item: LoanRepaymentEntity): Long = db.withTransaction {
+        validateAmount(item.amount)
+        val loan = db.loanDao().getById(item.loanId) ?: throw IllegalArgumentException("Loan no longer exists")
+        val other = db.extrasDao().repayments().filter { it.loanId == item.loanId && it.id != item.id }
+        require(other.sumOf { it.amount } + item.amount <= loan.amount + 0.000001) { "Repayments cannot exceed the loan amount" }
+        val id = if (item.id == 0L) db.extrasDao().insertRepayment(item) else {
+            db.extrasDao().updateRepayment(item)
+            item.id
+        }
+        val total = other.sumOf { it.amount } + item.amount
+        db.loanDao().setSettled(loan.id, total >= loan.amount - 0.000001)
+        id
+    }
+
+    suspend fun deleteRepayment(item: LoanRepaymentEntity) = db.withTransaction {
+        db.extrasDao().deleteRepayment(item)
+        val loan = db.loanDao().getById(item.loanId)
+        if (loan != null) {
+            val remainingPaid = db.extrasDao().repayments().filter { it.loanId == item.loanId }.sumOf { it.amount }
+            db.loanDao().setSettled(item.loanId, remainingPaid >= loan.amount - 0.000001 && remainingPaid > 0)
+        }
+    }
+
+    suspend fun saveBudget(item: CategoryBudgetEntity): Long {
+        require(item.category.isNotBlank()) { "Enter a category" }
+        validateAmount(item.monthlyLimit)
+        require(db.extrasDao().budgets().none { it.id != item.id && it.category.equals(item.category.trim(), ignoreCase = true) }) {
+            "A budget for this category already exists"
+        }
+        val id = if (item.id == 0L) db.extrasDao().insertBudget(item.copy(category = item.category.trim())) else {
+            db.extrasDao().updateBudget(item.copy(category = item.category.trim()))
+            item.id
+        }
+        maybeNotifyBudget(item.category, DateUtil.now())
+        return id
+    }
+
+    private suspend fun maybeNotifyBudget(category: String?, transactionDate: Long) {
+        val appContext = context ?: return
+        if (category.isNullOrBlank()) return
+        val now = DateUtil.now()
+        val monthStart = DateUtil.startOfMonth(now)
+        if (transactionDate < monthStart || transactionDate >= DateUtil.startOfMonthsAgo(-1, now)) return
+        val budget = db.extrasDao().budgets().firstOrNull { it.category.equals(category, ignoreCase = true) } ?: return
+        if (!budget.alertEnabled || budget.lastAlertMonth == monthStart) return
+        val spent = FinanceCalculations.spentThisMonth(category, db.transactionDao().getAllOnce(), now)
+        if (spent > budget.monthlyLimit && NotificationHelper.notifyBudgetExceeded(appContext, budget.category, AppPreferences(appContext).appLockEnabled)) {
+            db.extrasDao().updateBudget(budget.copy(lastAlertMonth = monthStart))
+        }
+    }
+
+    suspend fun deleteBudget(item: CategoryBudgetEntity) = db.extrasDao().deleteBudget(item)
+
+    suspend fun saveRecurring(item: RecurringTemplateEntity): Long {
+        validateAmount(item.amount)
+        require(item.frequency in listOf("DAILY", "WEEKLY", "MONTHLY")) { "Choose a frequency" }
+        require(db.accountDao().getById(item.accountId) != null) { "Account no longer exists" }
+        val normalized = if (item.anchorDay == 0) item.copy(anchorDay = Instant.ofEpochMilli(item.nextDate).atZone(ZoneId.systemDefault()).dayOfMonth) else item
+        return if (item.id == 0L) db.extrasDao().insertRecurring(normalized) else {
+            db.extrasDao().updateRecurring(normalized)
+            item.id
+        }
+    }
+
+    suspend fun deleteRecurring(item: RecurringTemplateEntity) = db.extrasDao().deleteRecurring(item)
+
+    suspend fun resolveRecurring(item: RecurringTemplateEntity, confirm: Boolean) {
+        db.withTransaction {
+            val current = db.extrasDao().recurring().firstOrNull { it.id == item.id }
+                ?: throw IllegalArgumentException("Schedule no longer exists")
+            require(current.active && current.nextDate == item.nextDate) { "This occurrence was already resolved" }
+            require(current.nextDate <= DateUtil.now()) { "This occurrence is not due yet" }
+            if (confirm) {
+                val hash = DedupeUtil.fingerprint("recurring:${current.id}", current.type, current.amount, current.nextDate, null)
+                db.transactionDao().insert(TransactionEntity(
+                    accountId = current.accountId, amount = current.amount, type = current.type,
+                    date = current.nextDate, category = current.category, note = current.note,
+                    source = TransactionSource.MANUAL, dedupeHash = hash
+                ))
+            }
+            db.extrasDao().updateRecurring(current.copy(nextDate = RecurringSchedule.nextDate(current)))
+        }
+        if (confirm) maybeNotifyBudget(item.category, item.nextDate)
+    }
+
+    suspend fun reconcile(accountId: Long, date: Long, statementBalance: Double, addAdjustment: Boolean): ReconciliationEntity = db.withTransaction {
+        require(statementBalance.isFinite()) { "Enter a valid statement balance" }
+        val account = db.accountDao().getById(accountId) ?: throw IllegalArgumentException("Account no longer exists")
+        require(account.openingBalance != null && (account.openingBalanceDate == null || date >= account.openingBalanceDate)) {
+            "Set an opening balance on or before this date first"
+        }
+        val transactions = db.transactionDao().getAllOnce().filter { it.date <= date }
+        val transfers = db.extrasDao().transfers().filter { it.date <= date }
+        val ledger = AccountBalances.compute(account, transactions, transfers).balance!!
+        val difference = statementBalance - ledger
+        val adjustmentId = if (addAdjustment && kotlin.math.abs(difference) >= 0.005) {
+            db.transactionDao().insert(TransactionEntity(
+                accountId = accountId, amount = kotlin.math.abs(difference),
+                type = if (difference > 0) TransactionType.INCOME else TransactionType.EXPENSE,
+                date = date, category = "Reconciliation adjustment", note = "Statement balance adjustment",
+                source = TransactionSource.MANUAL,
+                dedupeHash = DedupeUtil.fingerprint("reconcile:$accountId", if (difference > 0) TransactionType.INCOME else TransactionType.EXPENSE, kotlin.math.abs(difference), date, null)
+            ))
+        } else null
+        val record = ReconciliationEntity(accountId = accountId, date = date, statementBalance = statementBalance, ledgerBalance = ledger, adjustmentTransactionId = adjustmentId)
+        db.extrasDao().insertReconciliation(record)
+        record
+    }
+
+    suspend fun saveRule(item: CategoryRuleEntity): Long {
+        require(item.matchText.isNotBlank() && item.category.isNotBlank()) { "Enter match text and category" }
+        require(item.matchField in listOf("MERCHANT", "SENDER")) { "Choose a match field" }
+        return if (item.id == 0L) db.extrasDao().insertRule(item.copy(matchText = item.matchText.trim(), category = item.category.trim())) else {
+            db.extrasDao().updateRule(item.copy(matchText = item.matchText.trim(), category = item.category.trim()))
+            item.id
+        }
+    }
+
+    suspend fun deleteRule(item: CategoryRuleEntity) = db.extrasDao().deleteRule(item)
+
+    suspend fun suggestCategory(sender: String?, counterparty: String?): String? =
+        db.extrasDao().rules().firstOrNull { rule ->
+            rule.enabled && when (rule.matchField) {
+                "SENDER" -> sender?.contains(rule.matchText, ignoreCase = true) == true
+                else -> counterparty?.contains(rule.matchText, ignoreCase = true) == true
+            }
+        }?.category
+
     // ---- Backup and restore ----------------------------------------------------------------
 
     suspend fun createBackup(): BackupData = db.withTransaction {
@@ -358,7 +535,13 @@ class FinanceRepository(private val db: AppDatabase) {
             accounts = db.accountDao().getAllOnce(),
             smsIdentifiers = db.accountDao().getAllIdentifiers(),
             transactions = db.transactionDao().getAllOnce(),
-            loans = db.loanDao().getAllOnce()
+            loans = db.loanDao().getAllOnce(),
+            transfers = db.extrasDao().transfers(),
+            repayments = db.extrasDao().repayments(),
+            budgets = db.extrasDao().budgets(),
+            recurring = db.extrasDao().recurring(),
+            reconciliations = db.extrasDao().reconciliations(),
+            categoryRules = db.extrasDao().rules()
         )
     }
 
@@ -369,12 +552,24 @@ class FinanceRepository(private val db: AppDatabase) {
      */
     suspend fun restoreBackup(backup: BackupData) = db.withTransaction {
         db.pendingTransactionDao().deleteAll()
+        db.extrasDao().clearRepayments()
+        db.extrasDao().clearTransfers()
+        db.extrasDao().clearRecurring()
+        db.extrasDao().clearReconciliations()
+        db.extrasDao().clearBudgets()
+        db.extrasDao().clearRules()
         db.loanDao().deleteAll()
         db.accountDao().deleteAll()
         db.accountDao().insertAll(backup.accounts)
         db.accountDao().insertAllIdentifiers(backup.smsIdentifiers)
         db.transactionDao().insertAll(backup.transactions)
         db.loanDao().insertAll(backup.loans)
+        db.extrasDao().insertTransfers(backup.transfers)
+        db.extrasDao().insertRepayments(backup.repayments)
+        db.extrasDao().insertBudgets(backup.budgets)
+        db.extrasDao().insertRecurringAll(backup.recurring)
+        db.extrasDao().insertReconciliations(backup.reconciliations)
+        db.extrasDao().insertRules(backup.categoryRules)
         if (backup.accounts.none { it.type == AccountType.CASH }) insertCashAccount()
     }
 

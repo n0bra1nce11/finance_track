@@ -8,6 +8,13 @@ import com.example.myfinancetracker.data.model.AccountType
 import com.example.myfinancetracker.data.model.LoanEntity
 import com.example.myfinancetracker.data.model.LoanType
 import com.example.myfinancetracker.data.model.SmsIdentifierEntity
+import com.example.myfinancetracker.data.model.TransferEntity
+import com.example.myfinancetracker.data.model.LoanRepaymentEntity
+import com.example.myfinancetracker.data.model.CategoryBudgetEntity
+import com.example.myfinancetracker.data.model.RecurringTemplateEntity
+import com.example.myfinancetracker.data.model.ReconciliationEntity
+import com.example.myfinancetracker.data.model.CategoryRuleEntity
+import com.example.myfinancetracker.data.model.TransactionType
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -42,6 +49,26 @@ class BackupCodecTest {
     }
 
     @Test
+    fun `new finance records survive backup and older backups remain readable`() {
+        val extended = backup.copy(
+            transfers = listOf(TransferEntity(id = 1, fromAccountId = 1, toAccountId = 7, amount = 25.0, date = 100)),
+            repayments = listOf(LoanRepaymentEntity(id = 1, loanId = 2, amount = 10.0, date = 100)),
+            budgets = listOf(CategoryBudgetEntity(id = 1, category = "Food", monthlyLimit = 200.0, alertEnabled = true, lastAlertMonth = 100)),
+            recurring = listOf(RecurringTemplateEntity(id = 1, accountId = 7, amount = 15.0,
+                type = TransactionType.EXPENSE, nextDate = 200, frequency = "MONTHLY")),
+            reconciliations = listOf(ReconciliationEntity(id = 1, accountId = 7, date = 200,
+                statementBalance = 100.0, ledgerBalance = 99.0)),
+            categoryRules = listOf(CategoryRuleEntity(id = 1, matchText = "STORE", matchField = "MERCHANT", category = "Food", priority = 5))
+        )
+        assertEquals(extended, BackupCodec.decode(BackupCodec.encode(extended)))
+        val old = JSONObject(BackupCodec.encode(backup)).apply {
+            put("version", 1)
+            listOf("transfers", "repayments", "budgets", "recurring", "reconciliations", "categoryRules").forEach(::remove)
+        }
+        assertEquals(backup, BackupCodec.decode(old.toString()))
+    }
+
+    @Test
     fun `unrelated files are rejected`() {
         listOf("", "hello", "[]", "{}", """{"format":"other"}""").forEach { content ->
             val e = assertThrows(content, BackupFormatException::class.java) { BackupCodec.decode(content) }
@@ -51,7 +78,7 @@ class BackupCodecTest {
 
     @Test
     fun `a backup from a newer app version is rejected with a useful message`() {
-        val e = assertThrows(BackupFormatException::class.java) { BackupCodec.decode(edited { put("version", 2) }) }
+        val e = assertThrows(BackupFormatException::class.java) { BackupCodec.decode(edited { put("version", 3) }) }
         assertTrue(e.message!!.contains("newer version"))
     }
 

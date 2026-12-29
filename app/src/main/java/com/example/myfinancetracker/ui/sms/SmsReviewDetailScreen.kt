@@ -81,6 +81,7 @@ fun SmsReviewDetailScreen(
             amountText = item.amount?.let(CurrencyFormat::toInputText).orEmpty()
             dateMillis = item.date ?: item.detectedAt
             accountId = item.suggestedAccountId
+            category = viewModel.suggestCategory(item.smsSender, item.counterparty).orEmpty()
             item.possibleDuplicateOfTransactionId?.let { duplicate = viewModel.getDuplicateTransaction(it) }
         }
     }

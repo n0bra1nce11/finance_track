@@ -24,6 +24,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -62,6 +64,7 @@ private fun shouldShowRequestPermissionRationaleCompat(context: android.content.
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    onOpenTools: () -> Unit,
     onDataWiped: () -> Unit
 ) {
     val context = LocalContext.current
@@ -77,6 +80,11 @@ fun SettingsScreen(
     var appLockEnabled by remember { mutableStateOf(viewModel.appLockEnabled) }
     var showNoDeviceLockMessage by remember { mutableStateOf(false) }
     var permissionDeniedMessage by remember { mutableStateOf<String?>(null) }
+    var showEncryptDialog by remember { mutableStateOf(false) }
+    var backupPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var exportPassword by remember { mutableStateOf<String?>(null) }
+    var restorePassword by remember { mutableStateOf("") }
 
     val scanResult by viewModel.scanResult.collectAsState()
     val isScanning by viewModel.isScanning.collectAsState()
@@ -119,11 +127,20 @@ fun SettingsScreen(
     }
 
     val pendingRestore by viewModel.pendingRestore.collectAsState()
+    val encryptedPayload by viewModel.encryptedPayload.collectAsState()
     val backupMessage by viewModel.backupMessage.collectAsState()
 
     // The system file picker grants access to the one chosen file, so no storage permission is needed.
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) viewModel.exportBackup(context.contentResolver, uri)
+    }
+    val encryptedExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val password = exportPassword
+        exportPassword = null
+        if (uri != null && password != null) viewModel.exportEncryptedBackup(context.contentResolver, uri, password)
+    }
+    val csvExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) viewModel.exportCsv(context.contentResolver, uri)
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.openBackup(context.contentResolver, uri)
@@ -135,6 +152,10 @@ fun SettingsScreen(
         Column(
             Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState())
         ) {
+            SectionTitle("Finance tools")
+            Text("Transfers, repayments, budgets, recurring drafts, reconciliation and category rules.")
+            Button(onClick = onOpenTools, modifier = Modifier.padding(top = 8.dp)) { Text("Open finance tools") }
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
             SectionTitle("SMS tracking")
             Text(
                 "When turned on, the app watches for new incoming SMS. It only ever reads messages to look for bank transaction " +
@@ -238,15 +259,20 @@ fun SettingsScreen(
             SectionTitle("Backup")
             Text(
                 "Your data exists only on this phone, so save a backup in case you lose or reset it. The file contains your " +
-                    "accounts, transactions and loans, and is not encrypted. Messages still waiting for review aren't included.",
+                    "accounts, transactions, loans and finance tools. Messages still waiting for review aren't included. " +
+                    "Use the encrypted option to protect the file with a password.",
                 style = MaterialTheme.typography.bodyMedium
             )
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
+                Button(onClick = { showEncryptDialog = true }) { Text("Save encrypted") }
+                OutlinedButton(onClick = {
                     exportLauncher.launch("finance-backup-${java.time.LocalDate.now()}.json")
-                }) { Text("Save backup") }
+                }) { Text("Save plain JSON") }
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Some file apps don't label .json files as JSON, so accept anything and check the content.
                 OutlinedButton(onClick = { restoreLauncher.launch(arrayOf("*/*")) }) { Text("Restore") }
+                OutlinedButton(onClick = { csvExportLauncher.launch("finance-transactions-${java.time.LocalDate.now()}.csv") }) { Text("Export CSV") }
             }
 
             HorizontalDivider(Modifier.padding(vertical = 16.dp))
@@ -347,6 +373,26 @@ fun SettingsScreen(
             onConfirm = viewModel::confirmRestore,
             onDismiss = viewModel::cancelRestore
         )
+    }
+
+    if (showEncryptDialog) {
+        AlertDialog(onDismissRequest = { showEncryptDialog = false; backupPassword = ""; confirmPassword = "" },
+            title = { Text("Encrypt backup") }, text = { Column {
+                Text("Choose a password of at least 8 characters. You will need it to restore this file.")
+                OutlinedTextField(backupPassword, { backupPassword = it }, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
+                OutlinedTextField(confirmPassword, { confirmPassword = it }, label = { Text("Confirm password") }, visualTransformation = PasswordVisualTransformation())
+            } }, confirmButton = { TextButton(enabled = backupPassword.length >= 8 && backupPassword == confirmPassword,
+                onClick = { exportPassword = backupPassword; backupPassword = ""; confirmPassword = ""; showEncryptDialog = false;
+                    encryptedExportLauncher.launch("finance-backup-${java.time.LocalDate.now()}.mft") }) { Text("Choose file") } },
+            dismissButton = { TextButton(onClick = { showEncryptDialog = false; backupPassword = ""; confirmPassword = "" }) { Text("Cancel") } })
+    }
+
+    if (encryptedPayload != null) {
+        AlertDialog(onDismissRequest = { viewModel.cancelEncryptedRestore(); restorePassword = "" },
+            title = { Text("Unlock backup") }, text = { OutlinedTextField(restorePassword, { restorePassword = it },
+                label = { Text("Backup password") }, visualTransformation = PasswordVisualTransformation()) },
+            confirmButton = { TextButton(onClick = { viewModel.unlockBackup(restorePassword); restorePassword = "" }) { Text("Unlock") } },
+            dismissButton = { TextButton(onClick = { viewModel.cancelEncryptedRestore(); restorePassword = "" }) { Text("Cancel") } })
     }
 
     backupMessage?.let { message ->

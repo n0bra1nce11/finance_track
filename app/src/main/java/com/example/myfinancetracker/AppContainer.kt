@@ -11,6 +11,6 @@ import com.example.myfinancetracker.util.AppPreferences
  */
 class AppContainer(context: Context) {
     private val database: AppDatabase = AppDatabase.getInstance(context)
-    val repository: FinanceRepository = FinanceRepository(database)
+    val repository: FinanceRepository = FinanceRepository(database, context.applicationContext)
     val preferences: AppPreferences = AppPreferences(context)
 }

@@ -6,6 +6,10 @@ object Destinations {
     const val INSIGHTS = "insights"
     const val LENDING = "lending"
     const val SETTINGS = "settings"
+    const val FINANCE_TOOLS = "finance_tools"
+    const val FINANCE_TOOLS_ARG = "section"
+    const val FINANCE_TOOLS_ROUTE = "$FINANCE_TOOLS?$FINANCE_TOOLS_ARG={$FINANCE_TOOLS_ARG}"
+    fun financeTools(section: String = "Transfers") = "$FINANCE_TOOLS?$FINANCE_TOOLS_ARG=$section"
 
     const val ACCOUNT_EDIT = "account_edit"
     const val ACCOUNT_EDIT_ARG = "accountId"

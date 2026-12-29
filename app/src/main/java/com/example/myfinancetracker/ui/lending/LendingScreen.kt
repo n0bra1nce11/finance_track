@@ -35,18 +35,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.myfinancetracker.data.model.LoanEntity
 import com.example.myfinancetracker.data.model.LoanType
+import com.example.myfinancetracker.data.model.LoanRepaymentEntity
 import com.example.myfinancetracker.reminders.LoanReminders
 import com.example.myfinancetracker.ui.components.EmptyState
 import com.example.myfinancetracker.util.CurrencyFormat
 import com.example.myfinancetracker.util.DateUtil
+import com.example.myfinancetracker.util.FinanceCalculations
 
 @Composable
 fun LendingScreen(
     viewModel: LendingViewModel,
     onAddLoan: (LoanType) -> Unit,
-    onOpenLoan: (Long) -> Unit
+    onOpenLoan: (Long) -> Unit,
+    onOpenRepayments: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
+    val repayments by viewModel.repayments.collectAsState()
 
     Scaffold(topBar = { TopAppBar(title = { Text("Lending") }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
@@ -61,6 +65,9 @@ fun LendingScreen(
                         Text(CurrencyFormat.format(state.totalYouOwe), style = MaterialTheme.typography.titleMedium)
                     }
                 }
+            }
+            OutlinedButton(onClick = onOpenRepayments, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text("Manage repayments")
             }
 
             Row(
@@ -83,7 +90,7 @@ fun LendingScreen(
             } else {
                 LazyColumn(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                     items(state.groups, key = { it.personName }) { group ->
-                        PersonGroupCard(group = group, onToggleSettled = viewModel::toggleSettled, onOpenLoan = onOpenLoan)
+                        PersonGroupCard(group = group, repayments = repayments, onToggleSettled = viewModel::toggleSettled, onOpenLoan = onOpenLoan)
                     }
                 }
             }
@@ -94,6 +101,7 @@ fun LendingScreen(
 @Composable
 private fun PersonGroupCard(
     group: LoanPersonGroup,
+    repayments: List<LoanRepaymentEntity>,
     onToggleSettled: (LoanEntity) -> Unit,
     onOpenLoan: (Long) -> Unit
 ) {
@@ -125,6 +133,9 @@ private fun PersonGroupCard(
                             "$directionLabel ${CurrencyFormat.format(loan.amount)} · ${DateUtil.formatDate(loan.date)}",
                             style = MaterialTheme.typography.bodyMedium
                         )
+                        val repaid = repayments.filter { it.loanId == loan.id }.sumOf { it.amount }
+                        if (repaid > 0) Text("Repaid ${CurrencyFormat.format(repaid)} · Remaining ${CurrencyFormat.format(FinanceCalculations.remainingLoan(loan, repayments))}",
+                            style = MaterialTheme.typography.bodySmall)
                         LoanReminders.dueLabel(loan, today)?.let {
                             Text(
                                 it,

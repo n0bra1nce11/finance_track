@@ -8,6 +8,9 @@ import com.example.myfinancetracker.data.db.AppDatabase
 import com.example.myfinancetracker.data.model.AccountType
 import com.example.myfinancetracker.data.model.LoanType
 import com.example.myfinancetracker.data.model.TransactionType
+import com.example.myfinancetracker.data.model.TransferEntity
+import com.example.myfinancetracker.data.model.LoanRepaymentEntity
+import com.example.myfinancetracker.util.AccountBalances
 import com.example.myfinancetracker.data.repository.FinanceRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -34,7 +37,7 @@ class DatabaseTest {
 
     @Test
     fun upgradingFromEveryOldVersionKeepsData() {
-        for (version in 1..3) {
+        for (version in 1..4) {
             val name = "migration-$version"
             migrations.createDatabase(name, version).use {
                 it.execSQL("INSERT INTO accounts (id, name, type, archived, createdAt) VALUES (1, 'Cash', 'CASH', 0, 5)")
@@ -48,9 +51,10 @@ class DatabaseTest {
                 }
             }
             // Also verifies the migrated tables against the schema Room expects.
-            migrations.runMigrationsAndValidate(name, 4, true, *AppDatabase.MIGRATIONS).use { migrated ->
+            migrations.runMigrationsAndValidate(name, 5, true, *AppDatabase.MIGRATIONS).use { migrated ->
                 migrated.query("SELECT amount FROM transactions").use { assertTrue(it.moveToFirst()); assertEquals(250.5, it.getDouble(0), 0.0) }
                 migrated.query("SELECT dueDate FROM loans").use { assertEquals(version >= 3, it.moveToFirst() && it.isNull(0)) }
+                migrated.query("SELECT COUNT(*) FROM transfers").use { assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0)) }
             }
         }
     }
@@ -96,5 +100,20 @@ class DatabaseTest {
         val after = repository.createBackup()
         assertEquals(listOf("Cash"), after.accounts.map { it.name })
         assertTrue(after.transactions.isEmpty() && after.loans.isEmpty())
+    }
+
+    @Test
+    fun transferAndRepaymentSurviveBackupRestore() = runBlocking {
+        val bank = fillWithData()
+        val cash = repository.createBackup().accounts.first { it.type == AccountType.CASH }
+        repository.saveTransfer(TransferEntity(fromAccountId = bank, toAccountId = cash.id, amount = 25.0, date = 2000))
+        val loan = repository.createBackup().loans.first()
+        repository.saveRepayment(LoanRepaymentEntity(loanId = loan.id, amount = 4.0, date = 3000))
+        val backup = repository.createBackup()
+        assertEquals(1, backup.transfers.size)
+        assertEquals(1, backup.repayments.size)
+        assertEquals(25.0, AccountBalances.compute(backup.accounts.first { it.id == bank }, backup.transactions, backup.transfers).balance!!, 0.001)
+        repository.restoreBackup(backup)
+        assertEquals(backup, repository.createBackup().copy(exportedAt = backup.exportedAt))
     }
 }

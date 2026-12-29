@@ -61,6 +61,7 @@ class SmsReviewViewModel(private val repository: FinanceRepository) : ViewModel(
 
     suspend fun getPending(id: Long): PendingTransactionEntity? = repository.getPending(id)
     suspend fun getDuplicateTransaction(id: Long): TransactionEntity? = repository.getTransactionById(id)
+    suspend fun suggestCategory(sender: String?, counterparty: String?): String? = repository.suggestCategory(sender, counterparty)
 
     fun accept(
         pending: PendingTransactionEntity,

@@ -18,6 +18,13 @@ import com.example.myfinancetracker.data.model.LoanEntity
 import com.example.myfinancetracker.data.model.PendingTransactionEntity
 import com.example.myfinancetracker.data.model.SmsIdentifierEntity
 import com.example.myfinancetracker.data.model.TransactionEntity
+import com.example.myfinancetracker.data.model.TransferEntity
+import com.example.myfinancetracker.data.model.LoanRepaymentEntity
+import com.example.myfinancetracker.data.model.CategoryBudgetEntity
+import com.example.myfinancetracker.data.model.RecurringTemplateEntity
+import com.example.myfinancetracker.data.model.ReconciliationEntity
+import com.example.myfinancetracker.data.model.CategoryRuleEntity
+import com.example.myfinancetracker.data.dao.FinanceExtrasDao
 
 /**
  * The app's only database. It lives in this app's private storage at
@@ -31,9 +38,15 @@ import com.example.myfinancetracker.data.model.TransactionEntity
         SmsIdentifierEntity::class,
         TransactionEntity::class,
         PendingTransactionEntity::class,
-        LoanEntity::class
+        LoanEntity::class,
+        TransferEntity::class,
+        LoanRepaymentEntity::class,
+        CategoryBudgetEntity::class,
+        RecurringTemplateEntity::class,
+        ReconciliationEntity::class,
+        CategoryRuleEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -42,6 +55,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun transactionDao(): TransactionDao
     abstract fun pendingTransactionDao(): PendingTransactionDao
     abstract fun loanDao(): LoanDao
+    abstract fun extrasDao(): FinanceExtrasDao
 
     companion object {
         const val CASH_ACCOUNT_NAME = "Cash"
@@ -86,7 +100,24 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         /** Every migration, in order. Also used by the migration test. */
-        internal val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `transfers` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `fromAccountId` INTEGER NOT NULL, `toAccountId` INTEGER NOT NULL, `amount` REAL NOT NULL, `date` INTEGER NOT NULL, `note` TEXT, FOREIGN KEY(`fromAccountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, FOREIGN KEY(`toAccountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transfers_fromAccountId` ON `transfers` (`fromAccountId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_transfers_toAccountId` ON `transfers` (`toAccountId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `loan_repayments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `loanId` INTEGER NOT NULL, `amount` REAL NOT NULL, `date` INTEGER NOT NULL, `note` TEXT, FOREIGN KEY(`loanId`) REFERENCES `loans`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_loan_repayments_loanId` ON `loan_repayments` (`loanId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `category_budgets` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `category` TEXT NOT NULL, `monthlyLimit` REAL NOT NULL, `alertEnabled` INTEGER NOT NULL, `lastAlertMonth` INTEGER)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_category_budgets_category` ON `category_budgets` (`category`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `recurring_templates` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `accountId` INTEGER NOT NULL, `amount` REAL NOT NULL, `type` TEXT NOT NULL, `category` TEXT, `note` TEXT, `nextDate` INTEGER NOT NULL, `frequency` TEXT NOT NULL, `active` INTEGER NOT NULL, `anchorDay` INTEGER NOT NULL, FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recurring_templates_accountId` ON `recurring_templates` (`accountId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `reconciliations` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `accountId` INTEGER NOT NULL, `date` INTEGER NOT NULL, `statementBalance` REAL NOT NULL, `ledgerBalance` REAL NOT NULL, `adjustmentTransactionId` INTEGER, FOREIGN KEY(`accountId`) REFERENCES `accounts`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_reconciliations_accountId` ON `reconciliations` (`accountId`)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS `category_rules` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `matchText` TEXT NOT NULL, `matchField` TEXT NOT NULL, `category` TEXT NOT NULL, `priority` INTEGER NOT NULL, `enabled` INTEGER NOT NULL)")
+            }
+        }
+
+        internal val MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
 
         @Volatile
         private var instance: AppDatabase? = null

@@ -5,6 +5,8 @@ across multiple bank accounts plus a built-in Cash source, can suggest transacti
 from bank SMS (with a review step before anything questionable is saved), and never uploads
 anything anywhere.
 
+For current usage and all added finance tools, see [APPLICATION_GUIDE.md](APPLICATION_GUIDE.md).
+
 It also tracks money lent and borrowed (with due-date reminders), charts spending, takes voice
 input, can be locked with a fingerprint or PIN, and backs up to a file you control.
 
@@ -37,7 +39,7 @@ are used directly, so no legacy per-density icon set is needed.
   `@Composable` screens.
 - **`reminders`** — `LoanReminders` (which loans need a nudge and how it's worded, pure Kotlin)
   and `LoanReminderReceiver` (one inexact alarm a day, between 9 and 10 am).
-- **`data/backup`** — `BackupCodec`, the JSON backup format. It checks the whole file before
+- **`data/backup`** — `BackupCodec`, encrypted backup support, and CSV export. The backup codec checks the whole file before
   anything is restored.
 - **`notifications`** — local notifications for the review queue and due loans. SMS content is
   never included. Loan names and amounts are hidden when app lock is on.
@@ -68,12 +70,12 @@ are used directly, so no legacy per-density icon set is needed.
   review screen (`SmsReviewDetailScreen`) shows the suspected duplicate side-by-side rather
   than silently merging or silently blocking.
 
-- **An account balance has a start date.** Balance = opening balance + every transaction dated on
+- **An account balance has a start date.** Balance = opening balance + every transaction and transfer dated on
   or after the opening date. Earlier ones (say, from a 90-day inbox scan) are treated as already
-  included. Without an opening balance the app shows recorded income minus expenses and says so.
+  included. Without an opening balance the app shows net recorded movement and says so.
 - **Loans are a separate ledger.** They never change account balances or income/expense totals.
 - **Restore is all-or-nothing.** It replaces everything in one database transaction, so a failure
-  leaves the existing data unchanged. Backups are plain, unencrypted JSON, and leave out the
+  leaves the existing data unchanged. Backups can be password encrypted or plain JSON and leave out the
   review queue because that holds full message text.
 
 **Assumptions made:**

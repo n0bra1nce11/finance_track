@@ -96,7 +96,7 @@ fun AccountsScreen(
         ConfirmDialog(
             title = "Delete ${account.name}?",
             message = if (deleteWarningCount > 0) {
-                "This account has $deleteWarningCount recorded transaction(s). Deleting the account will permanently delete those transactions too. This cannot be undone."
+                "This account has $deleteWarningCount linked transaction(s) or transfer(s). Deleting the account will permanently delete those records too. This cannot be undone."
             } else {
                 "This will permanently remove the account. This cannot be undone."
             },
@@ -154,7 +154,7 @@ private fun AccountRow(
 private fun BalanceText(account: AccountEntity, balance: AccountBalance) {
     val amount = balance.balance
     val explanation = when {
-        amount == null -> "Income minus expenses recorded. Edit the account to add an opening balance."
+        amount == null -> "Net recorded movement, including transfers. Edit the account to add an opening balance."
         account.openingBalanceDate == null -> "Calculated balance"
         else -> "Calculated balance: ${CurrencyFormat.format(account.openingBalance ?: 0.0)} on " +
             "${DateUtil.formatDate(account.openingBalanceDate)}, plus everything recorded since"

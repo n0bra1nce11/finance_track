@@ -14,8 +14,10 @@ import com.example.myfinancetracker.R
 object NotificationHelper {
     private const val REVIEW_CHANNEL_ID = "review_queue"
     private const val LOANS_CHANNEL_ID = "loan_reminders"
+    private const val BUDGET_CHANNEL_ID = "budget_alerts"
     private const val REVIEW_NOTIFICATION_ID = 1001
     private const val LOANS_NOTIFICATION_ID = 1002
+    private const val BUDGET_NOTIFICATION_ID = 1003
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -26,7 +28,10 @@ object NotificationHelper {
                 ).apply { description = "Shown when a bank message needs your confirmation before it's recorded." },
                 NotificationChannel(
                     LOANS_CHANNEL_ID, "Loan reminders", NotificationManager.IMPORTANCE_DEFAULT
-                ).apply { description = "Shown when money you lent or borrowed is due." }
+                ).apply { description = "Shown when money you lent or borrowed is due." },
+                NotificationChannel(
+                    BUDGET_CHANNEL_ID, "Budget alerts", NotificationManager.IMPORTANCE_DEFAULT
+                ).apply { description = "Shown when an enabled monthly category budget is exceeded." }
             )
         )
     }
@@ -42,6 +47,14 @@ object NotificationHelper {
             )
             .build()
         post(context, REVIEW_NOTIFICATION_ID, notification)
+    }
+
+    fun notifyBudgetExceeded(context: Context, category: String, hideDetails: Boolean): Boolean {
+        val notification = builder(context, BUDGET_CHANNEL_ID, MainActivity.Destination.BUDGETS)
+            .setContentTitle("Monthly budget exceeded")
+            .setContentText(if (hideDetails) "Open the app to review your budgets" else "$category spending is above its limit")
+            .build()
+        return post(context, BUDGET_NOTIFICATION_ID + category.hashCode(), notification)
     }
 
     /**

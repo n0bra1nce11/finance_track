@@ -27,8 +27,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.FileDownload
+import androidx.compose.material.icons.filled.Schedule
+import android.net.Uri
+import java.io.IOException
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Card
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -71,6 +77,8 @@ import com.example.myfinancetracker.ui.components.SummaryCard
 import com.example.myfinancetracker.ui.components.TransactionRow
 import com.example.myfinancetracker.voice.VoiceEntryDraft
 import com.example.myfinancetracker.voice.VoiceEntryParser
+import com.example.myfinancetracker.util.CurrencyFormat
+import com.example.myfinancetracker.util.DateUtil
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,7 +87,8 @@ fun DashboardScreen(
     viewModel: DashboardViewModel,
     onAddManual: () -> Unit,
     onOpenTransaction: (Long) -> Unit,
-    onOpenReviewQueue: () -> Unit
+    onOpenReviewQueue: () -> Unit,
+    onOpenTools: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsState()
     val query by viewModel.query.collectAsState()
@@ -87,6 +96,16 @@ fun DashboardScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            try {
+                val csv = viewModel.exportCurrentCsv()
+                context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(csv) }
+                    ?: throw IOException("Could not open destination")
+                snackbarHostState.showSnackbar("CSV exported")
+            } catch (e: Exception) { snackbarHostState.showSnackbar("CSV export failed") }
+        }
+    }
 
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
@@ -135,6 +154,9 @@ fun DashboardScreen(
                 TopAppBar(
                     title = { Text("My Finance Tracker") },
                     actions = {
+                        IconButton(onClick = { csvLauncher.launch("finance-transactions-${java.time.LocalDate.now()}.csv") }) {
+                            Icon(Icons.Filled.FileDownload, contentDescription = "Export filtered CSV")
+                        }
                         IconButton(onClick = { searchOpen = true }) {
                             Icon(Icons.Filled.Search, contentDescription = "Search transactions")
                         }
@@ -142,6 +164,13 @@ fun DashboardScreen(
                             IconButton(onClick = onOpenReviewQueue) {
                                 BadgedBox(badge = { Badge { Text(state.pendingReviewCount.toString()) } }) {
                                     Icon(Icons.Filled.NotificationsActive, contentDescription = "Transactions to review")
+                                }
+                            }
+                        }
+                        if (state.dueRecurringCount > 0) {
+                            IconButton(onClick = onOpenTools) {
+                                BadgedBox(badge = { Badge { Text(state.dueRecurringCount.toString()) } }) {
+                                    Icon(Icons.Filled.Schedule, contentDescription = "Recurring drafts due")
                                 }
                             }
                         }
@@ -192,7 +221,7 @@ fun DashboardScreen(
                     )
                 }
             }
-            if (state.transactions.isEmpty() && !state.isLoading) {
+            if (state.transactions.isEmpty() && state.transfers.isEmpty() && !state.isLoading) {
                 item(key = "empty") {
                     EmptyState(
                         if (state.filter.isSearching) "No transactions match \"${state.filter.query.trim()}\"."
@@ -206,6 +235,20 @@ fun DashboardScreen(
                     accountName = state.accountNames[tx.accountId] ?: "Unknown account",
                     onClick = { onOpenTransaction(tx.id) }
                 )
+            }
+            if (state.transfers.isNotEmpty()) item(key = "transfer_heading") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Transfers", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = onOpenTools) { Text("Manage") }
+                }
+            }
+            items(state.transfers, key = { "transfer-${it.id}" }) { transfer ->
+                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("${state.accountNames[transfer.fromAccountId]} → ${state.accountNames[transfer.toAccountId]} · ${CurrencyFormat.format(transfer.amount)}")
+                        Text(DateUtil.formatDate(transfer.date) + (transfer.note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
     }

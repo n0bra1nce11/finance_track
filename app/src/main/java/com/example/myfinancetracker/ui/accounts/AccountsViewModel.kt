@@ -22,8 +22,8 @@ class AccountsViewModel(private val repository: FinanceRepository) : ViewModel()
 
     /** Calculated balance per account id. */
     val balances: StateFlow<Map<Long, AccountBalance>> =
-        combine(repository.observeAllAccounts(), repository.observeAllTransactions()) { accounts, transactions ->
-            accounts.associate { it.id to AccountBalances.compute(it, transactions) }
+        combine(repository.observeAllAccounts(), repository.observeAllTransactions(), repository.observeTransfers()) { accounts, transactions, transfers ->
+            accounts.associate { it.id to AccountBalances.compute(it, transactions, transfers) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private val _errors = MutableSharedFlow<String>()
