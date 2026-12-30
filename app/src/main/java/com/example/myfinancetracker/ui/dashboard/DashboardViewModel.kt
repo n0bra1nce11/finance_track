@@ -61,7 +61,7 @@ class DashboardViewModel(private val repository: FinanceRepository) : ViewModel(
         val filteredTransfers = if (filter.type != null) emptyList() else transfers.filter { transfer ->
             (filter.accountId == null || filter.accountId == transfer.fromAccountId || filter.accountId == transfer.toAccountId) &&
                 if (filter.isSearching) {
-                    val text = listOfNotNull(transfer.note, names[transfer.fromAccountId], names[transfer.toAccountId]).joinToString(" ").lowercase()
+                    val text = listOfNotNull("Self bank transfer", transfer.note, names[transfer.fromAccountId], names[transfer.toAccountId]).joinToString(" ").lowercase()
                     filter.query.trim().lowercase().split(Regex("\\s+")).all { it in text }
                 } else filter.period.contains(transfer.date, com.example.myfinancetracker.util.DateUtil.now())
         }
@@ -98,7 +98,7 @@ class DashboardViewModel(private val repository: FinanceRepository) : ViewModel(
         val transfers = if (filter.type != null) emptyList() else backup.transfers.filter { transfer ->
             (filter.accountId == null || filter.accountId == transfer.fromAccountId || filter.accountId == transfer.toAccountId) &&
                 if (filter.isSearching) {
-                    val haystack = listOfNotNull(transfer.note, names[transfer.fromAccountId], names[transfer.toAccountId]).joinToString(" ").lowercase()
+                    val haystack = listOfNotNull("Self bank transfer", transfer.note, names[transfer.fromAccountId], names[transfer.toAccountId]).joinToString(" ").lowercase()
                     filter.query.trim().lowercase().split(Regex("\\s+")).all { it in haystack }
                 } else filter.period.contains(transfer.date, com.example.myfinancetracker.util.DateUtil.now())
         }

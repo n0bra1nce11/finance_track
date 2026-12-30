@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 fun ManualEntryScreen(
     editId: Long,
     presetAccountId: Long,
+    presetType: TransactionType = TransactionType.EXPENSE,
     viewModel: TransactionViewModel,
     onDone: () -> Unit,
     onBack: () -> Unit
@@ -64,7 +65,7 @@ fun ManualEntryScreen(
     val isNew = editId <= 0L
     val accounts by viewModel.accounts.collectAsState()
 
-    var type by remember { mutableStateOf(TransactionType.EXPENSE) }
+    var type by remember(presetType) { mutableStateOf(presetType) }
     var accountId by remember { mutableStateOf<Long?>(null) }
     var amountText by remember { mutableStateOf("") }
     var dateMillis by remember { mutableStateOf(DateUtil.now()) }

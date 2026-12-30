@@ -7,6 +7,8 @@ import com.example.myfinancetracker.data.model.AccountType
 import com.example.myfinancetracker.data.repository.FinanceRepository
 import com.example.myfinancetracker.util.AccountBalance
 import com.example.myfinancetracker.util.AccountBalances
+import com.example.myfinancetracker.util.AccountTotals
+import com.example.myfinancetracker.util.AccountTotal
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,6 +27,10 @@ class AccountsViewModel(private val repository: FinanceRepository) : ViewModel()
         combine(repository.observeAllAccounts(), repository.observeAllTransactions(), repository.observeTransfers()) { accounts, transactions, transfers ->
             accounts.associate { it.id to AccountBalances.compute(it, transactions, transfers) }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val total: StateFlow<AccountTotal> = combine(accounts, balances) { items, values ->
+        AccountTotals.compute(items, values)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AccountTotal(null, 0))
 
     private val _errors = MutableSharedFlow<String>()
     val errors: SharedFlow<String> = _errors

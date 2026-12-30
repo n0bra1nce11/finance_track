@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,6 +41,7 @@ import com.example.myfinancetracker.data.model.AccountType
 import com.example.myfinancetracker.ui.components.ConfirmDialog
 import com.example.myfinancetracker.ui.components.EmptyState
 import com.example.myfinancetracker.util.AccountBalance
+import com.example.myfinancetracker.util.AccountTotal
 import com.example.myfinancetracker.util.CurrencyFormat
 import com.example.myfinancetracker.util.DateUtil
 import kotlinx.coroutines.launch
@@ -52,6 +54,7 @@ fun AccountsScreen(
 ) {
     val accounts by viewModel.accounts.collectAsState()
     val balances by viewModel.balances.collectAsState()
+    val total by viewModel.total.collectAsState()
     val scope = rememberCoroutineScope()
     var accountPendingDelete by remember { mutableStateOf<AccountEntity?>(null) }
     var deleteWarningCount by remember { mutableIntStateOf(0) }
@@ -64,14 +67,16 @@ fun AccountsScreen(
             }
         }
     ) { padding ->
-        if (accounts.isEmpty()) {
-            EmptyState("No accounts yet.", modifier = Modifier.padding(padding))
-        } else {
-            LazyColumn(
+        LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 88.dp)
             ) {
-                items(accounts, key = { it.id }) { account ->
+                item(key = "total") {
+                    TotalCard(total, accounts.firstOrNull { !it.archived && balances[it.id]?.balance == null }?.id?.let { id -> { onEditAccount(id) } })
+                }
+                if (accounts.isEmpty()) item(key = "empty") { EmptyState("No accounts yet. Add a bank account to get started.") }
+                item(key = "active-heading") { Text("Active accounts", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp)) }
+                items(accounts.filterNot { it.archived }, key = { it.id }) { account ->
                     AccountRow(
                         account = account,
                         balance = balances[account.id],
@@ -88,8 +93,15 @@ fun AccountsScreen(
                         }
                     )
                 }
+                if (accounts.any { it.archived }) {
+                    item(key = "archived-heading") { Text("Archived accounts", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp)) }
+                    items(accounts.filter { it.archived }, key = { it.id }) { account ->
+                        AccountRow(account, balances[account.id], { onEditAccount(account.id) },
+                            { viewModel.unarchiveAccount(account) },
+                            { scope.launch { deleteWarningCount = viewModel.transactionCount(account.id); accountPendingDelete = account } })
+                    }
+                }
             }
-        }
     }
 
     accountPendingDelete?.let { account ->
@@ -106,6 +118,21 @@ fun AccountsScreen(
             },
             onDismiss = { accountPendingDelete = null }
         )
+    }
+}
+
+@Composable
+private fun TotalCard(total: AccountTotal, onEditMissing: (() -> Unit)?) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp)) {
+            Text(if (total.knownTotal == null) "Total unavailable" else if (total.missingCount > 0) "Known balance total" else "Total across active accounts", style = MaterialTheme.typography.titleMedium)
+            if (total.knownTotal != null) Text(CurrencyFormat.format(total.knownTotal), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 8.dp))
+            Text("Active banks + Cash" + if (total.missingCount > 0) " · Incomplete" else "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (total.missingCount > 0) {
+                Text("${total.missingCount} ${if (total.missingCount == 1) "account needs" else "accounts need"} an opening balance", style = MaterialTheme.typography.bodyMedium)
+                if (onEditMissing != null) TextButton(onClick = onEditMissing) { Text("Add opening balance") }
+            }
+        }
     }
 }
 
@@ -160,9 +187,10 @@ private fun BalanceText(account: AccountEntity, balance: AccountBalance) {
             "${DateUtil.formatDate(account.openingBalanceDate)}, plus everything recorded since"
     }
     Text(
-        CurrencyFormat.format(amount ?: balance.recordedNet),
+        if (amount == null) "Balance unknown" else CurrencyFormat.format(amount),
         style = MaterialTheme.typography.titleLarge,
         modifier = Modifier.padding(top = 8.dp)
     )
+    if (amount == null) Text("Recorded movement: ${CurrencyFormat.format(balance.recordedNet)}", style = MaterialTheme.typography.bodyMedium)
     Text(explanation, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

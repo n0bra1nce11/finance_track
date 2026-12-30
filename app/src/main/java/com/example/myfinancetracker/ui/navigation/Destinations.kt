@@ -24,10 +24,16 @@ object Destinations {
     const val MANUAL_ENTRY = "manual_entry"
     const val MANUAL_ENTRY_EDIT_ARG = "editId"
     const val MANUAL_ENTRY_ACCOUNT_ARG = "accountId"
+    const val MANUAL_ENTRY_TYPE_ARG = "type"
     const val MANUAL_ENTRY_ROUTE =
-        "$MANUAL_ENTRY?$MANUAL_ENTRY_EDIT_ARG={$MANUAL_ENTRY_EDIT_ARG}&$MANUAL_ENTRY_ACCOUNT_ARG={$MANUAL_ENTRY_ACCOUNT_ARG}"
-    fun manualEntry(editId: Long = -1L, accountId: Long = -1L) =
-        "$MANUAL_ENTRY?$MANUAL_ENTRY_EDIT_ARG=$editId&$MANUAL_ENTRY_ACCOUNT_ARG=$accountId"
+        "$MANUAL_ENTRY?$MANUAL_ENTRY_EDIT_ARG={$MANUAL_ENTRY_EDIT_ARG}&$MANUAL_ENTRY_ACCOUNT_ARG={$MANUAL_ENTRY_ACCOUNT_ARG}&$MANUAL_ENTRY_TYPE_ARG={$MANUAL_ENTRY_TYPE_ARG}"
+    fun manualEntry(editId: Long = -1L, accountId: Long = -1L, type: String = "EXPENSE") =
+        "$MANUAL_ENTRY?$MANUAL_ENTRY_EDIT_ARG=$editId&$MANUAL_ENTRY_ACCOUNT_ARG=$accountId&$MANUAL_ENTRY_TYPE_ARG=$type"
+
+    const val TRANSFER = "transfer"
+    const val TRANSFER_ID_ARG = "transferId"
+    const val TRANSFER_ROUTE = "$TRANSFER?$TRANSFER_ID_ARG={$TRANSFER_ID_ARG}"
+    fun transferEntry(id: Long = -1L) = "$TRANSFER?$TRANSFER_ID_ARG=$id"
 
     const val SMS_REVIEW_LIST = "sms_review_list"
     const val SMS_REVIEW_DETAIL = "sms_review_detail"

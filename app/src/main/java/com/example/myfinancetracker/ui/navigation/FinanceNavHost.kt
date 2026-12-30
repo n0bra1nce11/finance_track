@@ -50,6 +50,8 @@ import com.example.myfinancetracker.ui.transactions.TransactionViewModel
 import com.example.myfinancetracker.util.AppPreferences
 import com.example.myfinancetracker.ui.tools.FinanceToolsScreen
 import com.example.myfinancetracker.ui.tools.FinanceToolsViewModel
+import com.example.myfinancetracker.ui.transfers.TransferScreen
+import com.example.myfinancetracker.ui.transfers.TransferViewModel
 
 private val bottomDestinations = listOf(
     Destinations.DASHBOARD to ("Home" to Icons.Filled.Home),
@@ -108,10 +110,20 @@ fun FinanceNavHost(
                 DashboardScreen(
                     viewModel = vm,
                     onAddManual = { navController.navigate(Destinations.manualEntry()) },
+                    onAddIncome = { navController.navigate(Destinations.manualEntry(type = "INCOME")) },
+                    onAddTransfer = { navController.navigate(Destinations.transferEntry()) },
+                    onOpenTransfer = { id -> navController.navigate(Destinations.transferEntry(id)) },
                     onOpenTransaction = { id -> navController.navigate(Destinations.transactionDetail(id)) },
                     onOpenReviewQueue = { navController.navigate(Destinations.SMS_REVIEW_LIST) },
                     onOpenTools = { navController.navigate(Destinations.financeTools()) }
                 )
+            }
+
+            composable(Destinations.TRANSFER_ROUTE, arguments = listOf(navArgument(Destinations.TRANSFER_ID_ARG) {
+                type = NavType.LongType; defaultValue = -1L
+            })) { entry ->
+                val vm: TransferViewModel = viewModel(factory = viewModelFactory { initializer { TransferViewModel(repository) } })
+                TransferScreen(entry.arguments?.getLong(Destinations.TRANSFER_ID_ARG) ?: -1L, vm) { navController.popBackStack() }
             }
 
             composable(Destinations.ACCOUNTS) {
@@ -205,7 +217,8 @@ fun FinanceNavHost(
                 route = Destinations.MANUAL_ENTRY_ROUTE,
                 arguments = listOf(
                     navArgument(Destinations.MANUAL_ENTRY_EDIT_ARG) { type = NavType.LongType; defaultValue = -1L },
-                    navArgument(Destinations.MANUAL_ENTRY_ACCOUNT_ARG) { type = NavType.LongType; defaultValue = -1L }
+                    navArgument(Destinations.MANUAL_ENTRY_ACCOUNT_ARG) { type = NavType.LongType; defaultValue = -1L },
+                    navArgument(Destinations.MANUAL_ENTRY_TYPE_ARG) { type = NavType.StringType; defaultValue = "EXPENSE" }
                 )
             ) { backStackEntry ->
                 val editId = backStackEntry.arguments?.getLong(Destinations.MANUAL_ENTRY_EDIT_ARG) ?: -1L
@@ -216,6 +229,7 @@ fun FinanceNavHost(
                 ManualEntryScreen(
                     editId = editId,
                     presetAccountId = presetAccountId,
+                    presetType = if (backStackEntry.arguments?.getString(Destinations.MANUAL_ENTRY_TYPE_ARG) == "INCOME") com.example.myfinancetracker.data.model.TransactionType.INCOME else com.example.myfinancetracker.data.model.TransactionType.EXPENSE,
                     viewModel = vm,
                     onDone = { navController.popBackStack() },
                     onBack = { navController.popBackStack() }

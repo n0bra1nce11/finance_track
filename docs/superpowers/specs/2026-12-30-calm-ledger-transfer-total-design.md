@@ -34,7 +34,7 @@ Give My Finance Tracker the calm ledger appearance proposed in the conversation,
 
 ### Combined Accounts total
 
-1. **Sum known calculated balances (proposed):** include active banks and Cash that have opening balances. If any active account has no opening balance, label the sum **Known balance total — incomplete** and show how many accounts are missing. If none are known, show **Total unavailable**. This avoids inventing a balance.
+1. **Sum known calculated balances (chosen):** include active banks and Cash that have opening balances. If any active account has no opening balance, label the sum **Known balance total — incomplete** and show how many accounts are missing. If none are known, show **Total unavailable**. This avoids inventing a balance.
 2. Use recorded net movement as a proxy for missing balances: gives a number immediately but can substantially misstate money held.
 3. Hide the total until every account has an opening balance: accurate, but gives no partial value to users setting up several accounts.
 
@@ -116,6 +116,6 @@ Old Bank                       History retained
 4. Home's Add action reaches expense, income, transfer, and voice entry; search, review queue, recurring badge, CSV export, and all five tabs remain reachable.
 5. Light and dark layouts remain readable with larger system text, accessible contrast, and sufficient touch areas.
 
-## Open decision
+## Approved decision
 
-The account total treatment for missing opening balances is proposed as **known balances only, clearly incomplete**. Change this if the user chooses a different interpretation before implementation.
+Missing opening balances are excluded from the numeric total and clearly marked incomplete, as approved by the user.

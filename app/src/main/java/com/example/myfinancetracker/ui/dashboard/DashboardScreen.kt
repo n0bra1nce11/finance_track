@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.MoreVert
 import android.net.Uri
 import java.io.IOException
 import androidx.compose.material3.Badge
@@ -47,6 +49,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -86,6 +91,9 @@ import kotlinx.coroutines.launch
 fun DashboardScreen(
     viewModel: DashboardViewModel,
     onAddManual: () -> Unit,
+    onAddIncome: () -> Unit,
+    onAddTransfer: () -> Unit,
+    onOpenTransfer: (Long) -> Unit,
     onOpenTransaction: (Long) -> Unit,
     onOpenReviewQueue: () -> Unit,
     onOpenTools: () -> Unit
@@ -93,6 +101,8 @@ fun DashboardScreen(
     val state by viewModel.uiState.collectAsState()
     val query by viewModel.query.collectAsState()
     var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var addOpen by remember { mutableStateOf(false) }
+    var moreOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -154,9 +164,6 @@ fun DashboardScreen(
                 TopAppBar(
                     title = { Text("My Finance Tracker") },
                     actions = {
-                        IconButton(onClick = { csvLauncher.launch("finance-transactions-${java.time.LocalDate.now()}.csv") }) {
-                            Icon(Icons.Filled.FileDownload, contentDescription = "Export filtered CSV")
-                        }
                         IconButton(onClick = { searchOpen = true }) {
                             Icon(Icons.Filled.Search, contentDescription = "Search transactions")
                         }
@@ -167,11 +174,12 @@ fun DashboardScreen(
                                 }
                             }
                         }
-                        if (state.dueRecurringCount > 0) {
-                            IconButton(onClick = onOpenTools) {
-                                BadgedBox(badge = { Badge { Text(state.dueRecurringCount.toString()) } }) {
-                                    Icon(Icons.Filled.Schedule, contentDescription = "Recurring drafts due")
-                                }
+                        androidx.compose.foundation.layout.Box {
+                            IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More actions") }
+                            DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                                DropdownMenuItem(text = { Text("Export filtered CSV") }, onClick = { moreOpen = false; csvLauncher.launch("finance-transactions-${java.time.LocalDate.now()}.csv") })
+                                DropdownMenuItem(text = { Text("Transactions to review (${state.pendingReviewCount})") }, onClick = { moreOpen = false; onOpenReviewQueue() })
+                                DropdownMenuItem(text = { Text("Recurring drafts due (${state.dueRecurringCount})") }, onClick = { moreOpen = false; onOpenTools() })
                             }
                         }
                     }
@@ -181,14 +189,8 @@ fun DashboardScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) { Snackbar(it) } },
         floatingActionButton = {
             // Hidden while searching: with the keyboard open they'd cover the results.
-            if (!searchOpen) Column(horizontalAlignment = Alignment.End) {
-                SmallFloatingActionButton(onClick = { launchVoiceEntry() }) {
-                    Icon(Icons.Filled.Mic, contentDescription = "Add transaction by voice")
-                }
-                Spacer(Modifier.height(12.dp))
-                FloatingActionButton(onClick = onAddManual) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add transaction")
-                }
+            if (!searchOpen) {
+                ExtendedFloatingActionButton(onClick = { addOpen = true }, icon = { Icon(Icons.Filled.Add, contentDescription = null) }, text = { Text("Add") })
             }
         }
     ) { padding ->
@@ -196,7 +198,7 @@ fun DashboardScreen(
         // screens. The bottom padding keeps the last row clear of the two floating buttons.
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 152.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp)
         ) {
             item(key = "summary") {
                 SummaryCard(
@@ -229,28 +231,54 @@ fun DashboardScreen(
                     )
                 }
             }
-            items(state.transactions, key = { it.id }) { tx ->
-                TransactionRow(
-                    transaction = tx,
-                    accountName = state.accountNames[tx.accountId] ?: "Unknown account",
-                    onClick = { onOpenTransaction(tx.id) }
-                )
+            if (state.transactions.isNotEmpty() || state.transfers.isNotEmpty()) item(key = "activity-heading") {
+                Text("Recent activity", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
             }
-            if (state.transfers.isNotEmpty()) item(key = "transfer_heading") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Transfers", style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = onOpenTools) { Text("Manage") }
-                }
-            }
-            items(state.transfers, key = { "transfer-${it.id}" }) { transfer ->
-                Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("${state.accountNames[transfer.fromAccountId]} → ${state.accountNames[transfer.toAccountId]} · ${CurrencyFormat.format(transfer.amount)}")
-                        Text(DateUtil.formatDate(transfer.date) + (transfer.note?.let { " · $it" } ?: ""), style = MaterialTheme.typography.bodySmall)
-                    }
+            items(ActivityItem.merge(state.transactions, state.transfers), key = {
+                when (it) { is ActivityItem.Transaction -> "tx-${it.item.id}"; is ActivityItem.Transfer -> "transfer-${it.item.id}" }
+            }) { activity ->
+                when (activity) {
+                    is ActivityItem.Transaction -> TransactionRow(activity.item, state.accountNames[activity.item.accountId] ?: "Unknown account") { onOpenTransaction(activity.item.id) }
+                    is ActivityItem.Transfer -> TransferActivityRow(
+                        from = state.accountNames[activity.item.fromAccountId] ?: "Unknown account",
+                        to = state.accountNames[activity.item.toAccountId] ?: "Unknown account",
+                        amount = activity.item.amount,
+                        date = activity.item.date,
+                        onClick = { onOpenTransfer(activity.item.id) }
+                    )
                 }
             }
         }
+    }
+    if (addOpen) ModalBottomSheet(onDismissRequest = { addOpen = false }) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            Text("Add activity", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 12.dp))
+            listOf("Expense", "Income", "Self bank transfer", "Voice entry").forEach { label ->
+                TextButton(onClick = {
+                    addOpen = false
+                    when (label) {
+                        "Expense" -> onAddManual()
+                        "Income" -> onAddIncome()
+                        "Self bank transfer" -> onAddTransfer()
+                        else -> launchVoiceEntry()
+                    }
+                }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text(label, modifier = Modifier.fillMaxWidth()) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TransferActivityRow(from: String, to: String, amount: Double, date: Long, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f)) {
+                Text("Self bank transfer", style = MaterialTheme.typography.bodyLarge)
+                Text("$from → $to · ${DateUtil.formatDate(date)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(CurrencyFormat.format(amount), style = MaterialTheme.typography.titleMedium)
+        }
+        HorizontalDivider()
     }
 }
 

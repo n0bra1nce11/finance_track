@@ -3,6 +3,7 @@
 package com.example.myfinancetracker.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +13,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,18 +30,21 @@ import com.example.myfinancetracker.util.DateUtil
 @Composable
 fun SummaryCard(title: String, totalIncome: Double, totalExpense: Double, net: Double, modifier: Modifier = Modifier) {
     Card(modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Calculated from recorded transactions, not a live bank balance",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                SummaryItem("Income", totalIncome, IncomeGreen)
-                SummaryItem("Expense", totalExpense, ExpenseRed)
-                SummaryItem("Net", net, if (net >= 0) IncomeGreen else ExpenseRed)
+        Column(Modifier.padding(20.dp)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Net recorded", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+            Text(CurrencyFormat.format(net), style = MaterialTheme.typography.headlineMedium, color = if (net >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                SummaryItem("Income", totalIncome, MaterialTheme.colorScheme.primary)
+                SummaryItem("Expense", totalExpense, MaterialTheme.colorScheme.error)
             }
+            Text(
+                "Calculated from recorded transactions · not a live bank balance",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 16.dp)
+            )
         }
     }
 }
@@ -58,11 +63,8 @@ fun TransactionRow(
     accountName: String,
     onClick: () -> Unit
 ) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-    ) {
-        Row(Modifier.fillMaxWidth().padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 4.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(
                     transaction.counterparty ?: transaction.category ?: transaction.note ?: "Transaction",
@@ -77,9 +79,10 @@ fun TransactionRow(
             Text(
                 CurrencyFormat.formatSigned(transaction.amount, transaction.type == TransactionType.INCOME),
                 style = MaterialTheme.typography.titleMedium,
-                color = if (transaction.type == TransactionType.INCOME) IncomeGreen else ExpenseRed
+                color = if (transaction.type == TransactionType.INCOME) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             )
         }
+        HorizontalDivider()
     }
 }
 

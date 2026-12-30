@@ -388,9 +388,10 @@ class FinanceRepository(private val db: AppDatabase, private val context: Contex
     fun observeRules(): Flow<List<CategoryRuleEntity>> = db.extrasDao().observeRules()
 
     suspend fun saveTransfer(item: TransferEntity): Long = db.withTransaction {
-        validateAmount(item.amount)
-        require(item.fromAccountId != item.toAccountId) { "Choose two different accounts" }
-        require(db.accountDao().getById(item.fromAccountId) != null && db.accountDao().getById(item.toAccountId) != null) { "An account no longer exists" }
+        val from = db.accountDao().getById(item.fromAccountId)
+        val to = db.accountDao().getById(item.toAccountId)
+        val previous = if (item.id == 0L) null else db.extrasDao().transfers().firstOrNull { it.id == item.id }
+        com.example.myfinancetracker.util.TransferValidation.validate(item, from, to, previous)
         if (item.id == 0L) db.extrasDao().insertTransfer(item) else {
             db.extrasDao().updateTransfer(item)
             item.id
