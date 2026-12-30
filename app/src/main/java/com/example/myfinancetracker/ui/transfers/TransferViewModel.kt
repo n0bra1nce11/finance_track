@@ -13,13 +13,16 @@ class TransferViewModel(private val repository: FinanceRepository) : ViewModel()
     val accounts = repository.observeAllAccounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val transfers = repository.observeTransfers().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
     val error = MutableStateFlow<String?>(null)
+    val saving = MutableStateFlow(false)
 
     fun clearError() { error.value = null }
 
     fun save(item: TransferEntity, onDone: () -> Unit) {
+        if (saving.value) return
+        saving.value = true
         viewModelScope.launch {
             try { repository.saveTransfer(item); onDone() }
-            catch (e: Exception) { error.value = e.message ?: "Could not save transfer" }
+            catch (e: Exception) { error.value = e.message ?: "Could not save transfer"; saving.value = false }
         }
     }
 

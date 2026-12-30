@@ -48,6 +48,7 @@ fun TransferScreen(id: Long, viewModel: TransferViewModel, onBack: () -> Unit) {
     val accounts by viewModel.accounts.collectAsState()
     val transfers by viewModel.transfers.collectAsState()
     val error by viewModel.error.collectAsState()
+    val saving by viewModel.saving.collectAsState()
     val existing = transfers?.firstOrNull { it.id == id }
     var editing by remember(id) { mutableStateOf(id <= 0) }
     var fromId by remember(id) { mutableStateOf<Long?>(null) }
@@ -100,7 +101,7 @@ fun TransferScreen(id: Long, viewModel: TransferViewModel, onBack: () -> Unit) {
                 DateField("Date", date, { date = it })
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth())
                 (localError ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(onClick = {
+                Button(enabled = !saving, onClick = {
                     viewModel.clearError()
                     val value = amount.toDoubleOrNull()
                     localError = when {
@@ -110,7 +111,7 @@ fun TransferScreen(id: Long, viewModel: TransferViewModel, onBack: () -> Unit) {
                         else -> null
                     }
                     if (localError == null) viewModel.save(TransferEntity(id = existing?.id ?: 0, fromAccountId = fromId!!, toAccountId = toId!!, amount = value!!, date = date, note = note.ifBlank { null }), onBack)
-                }, modifier = Modifier.fillMaxWidth()) { Text("Save transfer") }
+                }, modifier = Modifier.fillMaxWidth()) { Text(if (saving) "Saving…" else "Save transfer") }
             }
         }
     }

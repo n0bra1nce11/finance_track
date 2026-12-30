@@ -175,7 +175,11 @@ fun DashboardScreen(
                             }
                         }
                         androidx.compose.foundation.layout.Box {
-                            IconButton(onClick = { moreOpen = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More actions") }
+                            IconButton(onClick = { moreOpen = true }) {
+                                if (state.dueRecurringCount > 0) BadgedBox(badge = { Badge { Text(state.dueRecurringCount.toString()) } }) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "More actions, ${state.dueRecurringCount} recurring drafts due")
+                                } else Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
+                            }
                             DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
                                 DropdownMenuItem(text = { Text("Export filtered CSV") }, onClick = { moreOpen = false; csvLauncher.launch("finance-transactions-${java.time.LocalDate.now()}.csv") })
                                 DropdownMenuItem(text = { Text("Transactions to review (${state.pendingReviewCount})") }, onClick = { moreOpen = false; onOpenReviewQueue() })

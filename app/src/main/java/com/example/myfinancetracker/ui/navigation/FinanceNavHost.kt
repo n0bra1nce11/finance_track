@@ -115,7 +115,7 @@ fun FinanceNavHost(
                     onOpenTransfer = { id -> navController.navigate(Destinations.transferEntry(id)) },
                     onOpenTransaction = { id -> navController.navigate(Destinations.transactionDetail(id)) },
                     onOpenReviewQueue = { navController.navigate(Destinations.SMS_REVIEW_LIST) },
-                    onOpenTools = { navController.navigate(Destinations.financeTools()) }
+                    onOpenTools = { navController.navigate(Destinations.financeTools("Recurring")) }
                 )
             }
 
