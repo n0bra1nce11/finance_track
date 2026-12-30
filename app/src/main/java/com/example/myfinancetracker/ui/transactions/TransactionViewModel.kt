@@ -9,6 +9,7 @@ import com.example.myfinancetracker.data.repository.FinanceRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -17,11 +18,22 @@ class TransactionViewModel(private val repository: FinanceRepository) : ViewMode
 
     val accounts: StateFlow<List<AccountEntity>> = repository.observeActiveAccounts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val converting = MutableStateFlow(false)
 
     private val _errors = MutableSharedFlow<String>()
     val errors: SharedFlow<String> = _errors
 
     suspend fun loadTransaction(id: Long): TransactionEntity? = repository.getTransaction(id)
+    suspend fun transferCounterparts(id: Long): List<TransactionEntity> = repository.transferCounterparts(id)
+
+    fun convertToTransfer(transactionId: Long, otherAccountId: Long, counterpartId: Long?, onDone: () -> Unit) {
+        if (converting.value) return
+        converting.value = true
+        viewModelScope.launch {
+            try { repository.convertTransactionToTransfer(transactionId, otherAccountId, counterpartId); onDone() }
+            catch (e: Exception) { converting.value = false; _errors.emit(e.message ?: "Could not convert transaction") }
+        }
+    }
 
     fun addManual(
         accountId: Long,

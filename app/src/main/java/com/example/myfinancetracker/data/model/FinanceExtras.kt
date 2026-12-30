@@ -15,7 +15,9 @@ data class TransferEntity(
     val toAccountId: Long,
     val amount: Double,
     val date: Long,
-    val note: String? = null
+    val note: String? = null,
+    val sourceDedupeHash: String? = null,
+    val counterpartDedupeHash: String? = null
 )
 
 @Entity(tableName = "loan_repayments", foreignKeys = [

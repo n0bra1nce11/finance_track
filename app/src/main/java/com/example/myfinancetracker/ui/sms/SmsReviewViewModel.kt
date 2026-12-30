@@ -19,6 +19,8 @@ import kotlinx.coroutines.launch
 
 class SmsReviewViewModel(private val repository: FinanceRepository) : ViewModel() {
 
+    val savingTransfer = MutableStateFlow(false)
+
     val pendingItems: StateFlow<List<PendingTransactionEntity>> = repository.observePending()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -88,6 +90,25 @@ class SmsReviewViewModel(private val repository: FinanceRepository) : ViewModel(
         viewModelScope.launch {
             repository.dismissPending(pending)
             onDone()
+        }
+    }
+
+    suspend fun pendingTransferCounterparts(pendingId: Long, fromAccountId: Long, toAccountId: Long, amount: Double, date: Long): List<TransactionEntity> = repository.pendingTransferCounterparts(pendingId, fromAccountId, toAccountId, amount, date)
+
+    fun acceptTransfer(pending: PendingTransactionEntity, fromAccountId: Long, toAccountId: Long, amount: Double, date: Long, note: String?, keepOriginalMessage: Boolean, counterpartId: Long?, onDone: () -> Unit) {
+        if (savingTransfer.value) return
+        savingTransfer.value = true
+        viewModelScope.launch {
+            try {
+                repository.acceptPendingAsTransfer(pending.id, fromAccountId, toAccountId, amount, date, note, keepOriginalMessage, counterpartId)
+                onDone()
+            } catch (e: IllegalArgumentException) {
+                savingTransfer.value = false
+                _errors.emit(e.message ?: "Could not save transfer")
+            } catch (e: Exception) {
+                savingTransfer.value = false
+                _errors.emit(e.message ?: "Could not save transfer")
+            }
         }
     }
 

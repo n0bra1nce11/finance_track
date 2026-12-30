@@ -39,12 +39,6 @@ fun SummaryCard(title: String, totalIncome: Double, totalExpense: Double, net: D
                 SummaryItem("Income", totalIncome, MaterialTheme.colorScheme.primary)
                 SummaryItem("Expense", totalExpense, MaterialTheme.colorScheme.error)
             }
-            Text(
-                "Calculated from recorded transactions · not a live bank balance",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 16.dp)
-            )
         }
     }
 }

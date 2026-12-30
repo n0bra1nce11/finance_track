@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 interface FinanceExtrasDao {
     @Query("SELECT * FROM transfers ORDER BY date DESC, id DESC") fun observeTransfers(): Flow<List<TransferEntity>>
     @Query("SELECT * FROM transfers") suspend fun transfers(): List<TransferEntity>
+    @Query("SELECT COUNT(*) FROM transfers WHERE sourceDedupeHash = :hash OR counterpartDedupeHash = :hash") suspend fun countTransfersWithHash(hash: String): Int
     @Insert suspend fun insertTransfer(item: TransferEntity): Long
     @Update suspend fun updateTransfer(item: TransferEntity)
     @Delete suspend fun deleteTransfer(item: TransferEntity)

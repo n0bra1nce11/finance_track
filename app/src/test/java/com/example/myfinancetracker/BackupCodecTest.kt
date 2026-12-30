@@ -51,7 +51,7 @@ class BackupCodecTest {
     @Test
     fun `new finance records survive backup and older backups remain readable`() {
         val extended = backup.copy(
-            transfers = listOf(TransferEntity(id = 1, fromAccountId = 1, toAccountId = 7, amount = 25.0, date = 100)),
+            transfers = listOf(TransferEntity(id = 1, fromAccountId = 1, toAccountId = 7, amount = 25.0, date = 100, sourceDedupeHash = "debit-hash", counterpartDedupeHash = "credit-hash")),
             repayments = listOf(LoanRepaymentEntity(id = 1, loanId = 2, amount = 10.0, date = 100)),
             budgets = listOf(CategoryBudgetEntity(id = 1, category = "Food", monthlyLimit = 200.0, alertEnabled = true, lastAlertMonth = 100)),
             recurring = listOf(RecurringTemplateEntity(id = 1, accountId = 7, amount = 15.0,

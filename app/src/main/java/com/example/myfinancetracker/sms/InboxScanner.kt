@@ -51,7 +51,7 @@ object InboxScanner {
                     when (repository.processIncomingSms(address, body, date)) {
                         SmsIngestOutcome.AUTO_ADDED -> autoAdded++
                         SmsIngestOutcome.QUEUED_FOR_REVIEW -> queued++
-                        SmsIngestOutcome.IGNORED, SmsIngestOutcome.ALREADY_QUEUED -> ignored++
+                        SmsIngestOutcome.IGNORED, SmsIngestOutcome.ALREADY_QUEUED, SmsIngestOutcome.ALREADY_RECORDED -> ignored++
                     }
                 }
             }

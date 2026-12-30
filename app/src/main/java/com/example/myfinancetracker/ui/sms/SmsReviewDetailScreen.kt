@@ -62,6 +62,7 @@ fun SmsReviewDetailScreen(
     var pending by remember { mutableStateOf<PendingTransactionEntity?>(null) }
     var duplicate by remember { mutableStateOf<TransactionEntity?>(null) }
     val accounts by viewModel.accounts.collectAsState()
+    val savingTransfer by viewModel.savingTransfer.collectAsState()
 
     var type by remember { mutableStateOf<TransactionType?>(null) }
     var amountText by remember { mutableStateOf("") }
@@ -70,6 +71,11 @@ fun SmsReviewDetailScreen(
     var category by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var keepOriginal by remember { mutableStateOf(false) }
+    var isTransfer by remember { mutableStateOf(false) }
+    var transferFromId by remember { mutableStateOf<Long?>(null) }
+    var transferToId by remember { mutableStateOf<Long?>(null) }
+    var transferCounterparts by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
+    var selectedCounterpartId by remember { mutableStateOf<Long?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -81,6 +87,8 @@ fun SmsReviewDetailScreen(
             amountText = item.amount?.let(CurrencyFormat::toInputText).orEmpty()
             dateMillis = item.date ?: item.detectedAt
             accountId = item.suggestedAccountId
+            if (item.type == TransactionType.EXPENSE) transferFromId = item.suggestedAccountId
+            if (item.type == TransactionType.INCOME) transferToId = item.suggestedAccountId
             category = viewModel.suggestCategory(item.smsSender, item.counterparty).orEmpty()
             item.possibleDuplicateOfTransactionId?.let { duplicate = viewModel.getDuplicateTransaction(it) }
         }
@@ -88,6 +96,17 @@ fun SmsReviewDetailScreen(
 
     LaunchedEffect(Unit) {
         viewModel.errors.collect { message -> scope.launch { snackbarHostState.showSnackbar(message) } }
+    }
+
+    LaunchedEffect(pending?.id, isTransfer, transferFromId, transferToId, amountText, dateMillis) {
+        val item = pending
+        val from = transferFromId
+        val to = transferToId
+        val amount = amountText.toDoubleOrNull()
+        transferCounterparts = if (item != null && isTransfer && from != null && to != null && amount != null && amount > 0) {
+            viewModel.pendingTransferCounterparts(item.id, from, to, amount, dateMillis)
+        } else emptyList()
+        if (transferCounterparts.none { it.id == selectedCounterpartId }) selectedCounterpartId = null
     }
 
     Scaffold(
@@ -137,15 +156,20 @@ fun SmsReviewDetailScreen(
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 SegmentedButton(
-                    selected = type == TransactionType.EXPENSE,
-                    onClick = { type = TransactionType.EXPENSE },
-                    shape = SegmentedButtonDefaults.itemShape(0, 2)
+                    selected = !isTransfer && type == TransactionType.EXPENSE,
+                    onClick = { type = TransactionType.EXPENSE; isTransfer = false },
+                    shape = SegmentedButtonDefaults.itemShape(0, 3)
                 ) { Text("Expense") }
                 SegmentedButton(
-                    selected = type == TransactionType.INCOME,
-                    onClick = { type = TransactionType.INCOME },
-                    shape = SegmentedButtonDefaults.itemShape(1, 2)
+                    selected = !isTransfer && type == TransactionType.INCOME,
+                    onClick = { type = TransactionType.INCOME; isTransfer = false },
+                    shape = SegmentedButtonDefaults.itemShape(1, 3)
                 ) { Text("Income") }
+                SegmentedButton(
+                    selected = isTransfer,
+                    onClick = { isTransfer = true },
+                    shape = SegmentedButtonDefaults.itemShape(2, 3)
+                ) { Text("Transfer") }
             }
 
             OutlinedTextField(
@@ -162,19 +186,29 @@ fun SmsReviewDetailScreen(
                 modifier = Modifier.padding(top = 8.dp)
             )
 
-            AccountPicker(
-                accounts = accounts,
-                selectedAccountId = accountId,
-                onSelected = { accountId = it },
-                modifier = Modifier.padding(top = 8.dp)
-            )
-
-            OutlinedTextField(
-                value = category,
-                onValueChange = { category = it },
-                label = { Text("Category (optional)") },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-            )
+            if (isTransfer) {
+                Text("Self bank transfer moves money between your accounts without adding income or expense.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                AccountPicker(accounts, transferFromId, { transferFromId = it }, Modifier.padding(top = 8.dp), "From account")
+                AccountPicker(accounts, transferToId, { transferToId = it }, Modifier.padding(top = 8.dp), "To account")
+                if (transferCounterparts.isNotEmpty()) {
+                    Text("Matching entry already recorded by the other bank", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                    Text("Select it to replace both records with one transfer.", style = MaterialTheme.typography.bodyMedium)
+                    transferCounterparts.forEach { candidate ->
+                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Checkbox(checked = selectedCounterpartId == candidate.id, onCheckedChange = { selectedCounterpartId = if (it) candidate.id else null })
+                            Text("${CurrencyFormat.format(candidate.amount)} · ${DateUtil.formatDate(candidate.date)}")
+                        }
+                    }
+                }
+            } else {
+                AccountPicker(accounts, accountId, { accountId = it }, Modifier.padding(top = 8.dp))
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    label = { Text("Category (optional)") },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                )
+            }
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
@@ -191,12 +225,16 @@ fun SmsReviewDetailScreen(
             }
 
             Button(
+                enabled = !savingTransfer,
                 onClick = {
                     val amount = amountText.toDoubleOrNull()
                     val chosenType = type
                     val chosenAccountId = accountId
                     when {
                         amount == null || amount <= 0.0 -> scope.launch { snackbarHostState.showSnackbar("Enter a valid amount") }
+                        isTransfer && (transferFromId == null || transferToId == null) -> scope.launch { snackbarHostState.showSnackbar("Choose both bank accounts") }
+                        isTransfer && transferFromId == transferToId -> scope.launch { snackbarHostState.showSnackbar("Choose two different accounts") }
+                        isTransfer -> viewModel.acceptTransfer(item, transferFromId!!, transferToId!!, amount, dateMillis, note.ifBlank { null }, keepOriginal, selectedCounterpartId, onDone)
                         chosenType == null -> scope.launch { snackbarHostState.showSnackbar("Choose income or expense") }
                         chosenAccountId == null -> scope.launch { snackbarHostState.showSnackbar("Choose which account this belongs to") }
                         else -> viewModel.accept(
@@ -206,7 +244,7 @@ fun SmsReviewDetailScreen(
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
-            ) { Text("Add transaction") }
+            ) { Text(if (savingTransfer) "Saving…" else if (isTransfer) "Save self bank transfer" else "Add transaction") }
 
             OutlinedButton(
                 onClick = { viewModel.dismiss(item, onDone) },
@@ -222,7 +260,8 @@ private fun AccountPicker(
     accounts: List<AccountEntity>,
     selectedAccountId: Long?,
     onSelected: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    label: String = "Account"
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedName = accounts.firstOrNull { it.id == selectedAccountId }?.name ?: "Select account"
@@ -232,7 +271,7 @@ private fun AccountPicker(
             readOnly = true,
             value = selectedName,
             onValueChange = {},
-            label = { Text("Account") },
+            label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier.menuAnchor().fillMaxWidth()
         )

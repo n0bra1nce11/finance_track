@@ -116,7 +116,7 @@ private fun TransferSection(accounts: List<AccountEntity>, transfers: List<Trans
     Button(onClick = {
         val parsed = amount.toDoubleOrNull()
         if (from != null && to != null && parsed != null) {
-            vm.saveTransfer(TransferEntity(editing?.id ?: 0, from!!, to!!, parsed, date, note.ifBlank { null })) {
+            vm.saveTransfer((editing ?: TransferEntity(fromAccountId = from!!, toAccountId = to!!, amount = parsed, date = date)).copy(fromAccountId = from!!, toAccountId = to!!, amount = parsed, date = date, note = note.ifBlank { null })) {
                 editing = null; amount = ""; note = ""
             }
         }

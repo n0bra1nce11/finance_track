@@ -37,7 +37,7 @@ class DatabaseTest {
 
     @Test
     fun upgradingFromEveryOldVersionKeepsData() {
-        for (version in 1..4) {
+        for (version in 1..5) {
             val name = "migration-$version"
             migrations.createDatabase(name, version).use {
                 it.execSQL("INSERT INTO accounts (id, name, type, archived, createdAt) VALUES (1, 'Cash', 'CASH', 0, 5)")
@@ -49,12 +49,20 @@ class DatabaseTest {
                 if (version >= 3) {
                     it.execSQL("INSERT INTO loans (id, personName, amount, type, date, isSettled, createdAt) VALUES (1, 'Kiran', 9, 'LEND', 10, 0, 5)")
                 }
+                if (version == 5) {
+                    it.execSQL("INSERT INTO accounts (id, name, type, archived, createdAt) VALUES (2, 'Other bank', 'BANK', 0, 5)")
+                    it.execSQL("INSERT INTO transfers (id, fromAccountId, toAccountId, amount, date) VALUES (1, 1, 2, 25.0, 10)")
+                }
             }
             // Also verifies the migrated tables against the schema Room expects.
-            migrations.runMigrationsAndValidate(name, 5, true, *AppDatabase.MIGRATIONS).use { migrated ->
+            migrations.runMigrationsAndValidate(name, 6, true, *AppDatabase.MIGRATIONS).use { migrated ->
                 migrated.query("SELECT amount FROM transactions").use { assertTrue(it.moveToFirst()); assertEquals(250.5, it.getDouble(0), 0.0) }
                 migrated.query("SELECT dueDate FROM loans").use { assertEquals(version >= 3, it.moveToFirst() && it.isNull(0)) }
-                migrated.query("SELECT COUNT(*) FROM transfers").use { assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0)) }
+                migrated.query("SELECT COUNT(*) FROM transfers").use { assertTrue(it.moveToFirst()); assertEquals(if (version == 5) 1 else 0, it.getInt(0)) }
+                migrated.query("SELECT sourceDedupeHash, counterpartDedupeHash FROM transfers").use {
+                    assertEquals(version == 5, it.moveToFirst())
+                    if (version == 5) { assertTrue(it.isNull(0)); assertTrue(it.isNull(1)) }
+                }
             }
         }
     }
@@ -115,5 +123,23 @@ class DatabaseTest {
         assertEquals(25.0, AccountBalances.compute(backup.accounts.first { it.id == bank }, backup.transactions, backup.transfers).balance!!, 0.001)
         repository.restoreBackup(backup)
         assertEquals(backup, repository.createBackup().copy(exportedAt = backup.exportedAt))
+    }
+
+    @Test
+    fun convertingSmsExpenseToTransferPreservesBalancesAndPreventsRescan() = runBlocking {
+        val source = repository.createAccount("Source", null, AccountType.BANK, "1234", 1000.0, null, listOf("SRCBANK"))
+        val destination = repository.createAccount("Destination", null, AccountType.BANK, "5678", 500.0, null, listOf("DSTBANK"))
+        val message = "Rs.250 debited from a/c XXXX1234 on 30-12-2026 ref ABCD1234"
+        assertEquals(com.example.myfinancetracker.data.repository.SmsIngestOutcome.AUTO_ADDED,
+            repository.processIncomingSms("SRCBANK", message, 1_798_646_400_000))
+        val expense = repository.observeAllTransactions().first().single()
+        repository.convertTransactionToTransfer(expense.id, destination, null)
+        assertTrue(repository.observeAllTransactions().first().isEmpty())
+        val backup = repository.createBackup()
+        assertEquals(1, backup.transfers.size)
+        assertEquals(750.0, AccountBalances.compute(backup.accounts.first { it.id == source }, backup.transactions, backup.transfers).balance!!, 0.001)
+        assertEquals(750.0, AccountBalances.compute(backup.accounts.first { it.id == destination }, backup.transactions, backup.transfers).balance!!, 0.001)
+        assertEquals(com.example.myfinancetracker.data.repository.SmsIngestOutcome.ALREADY_RECORDED,
+            repository.processIncomingSms("SRCBANK", message, 1_798_646_400_000))
     }
 }

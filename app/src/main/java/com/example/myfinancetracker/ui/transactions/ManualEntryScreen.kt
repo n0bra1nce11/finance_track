@@ -33,6 +33,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,6 +60,7 @@ fun ManualEntryScreen(
     presetAccountId: Long,
     presetType: TransactionType = TransactionType.EXPENSE,
     viewModel: TransactionViewModel,
+    onAddTransfer: () -> Unit,
     onDone: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -123,6 +125,9 @@ fun ManualEntryScreen(
         Column(
             Modifier.fillMaxSize().padding(padding).padding(16.dp).verticalScroll(rememberScrollState())
         ) {
+            if (isNew) TextButton(onClick = onAddTransfer, modifier = Modifier.fillMaxWidth()) {
+                Text("Moving between your own accounts? Self bank transfer")
+            }
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
                     selected = type == TransactionType.EXPENSE,

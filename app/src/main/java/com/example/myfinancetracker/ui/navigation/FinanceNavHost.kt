@@ -52,6 +52,7 @@ import com.example.myfinancetracker.ui.tools.FinanceToolsScreen
 import com.example.myfinancetracker.ui.tools.FinanceToolsViewModel
 import com.example.myfinancetracker.ui.transfers.TransferScreen
 import com.example.myfinancetracker.ui.transfers.TransferViewModel
+import com.example.myfinancetracker.ui.transfers.ConvertTransferScreen
 
 private val bottomDestinations = listOf(
     Destinations.DASHBOARD to ("Home" to Icons.Filled.Home),
@@ -208,7 +209,18 @@ fun FinanceNavHost(
                     transactionId = id,
                     viewModel = vm,
                     onEdit = { txId -> navController.navigate(Destinations.manualEntry(editId = txId)) },
+                    onConvertToTransfer = { txId -> navController.navigate(Destinations.transferConvert(txId)) },
                     onDeleted = { navController.popBackStack() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Destinations.TRANSFER_CONVERT_ROUTE, arguments = listOf(navArgument(Destinations.TRANSFER_CONVERT_ARG) { type = NavType.LongType })) { entry ->
+                val vm: TransactionViewModel = viewModel(factory = viewModelFactory { initializer { TransactionViewModel(repository) } })
+                ConvertTransferScreen(
+                    transactionId = entry.arguments?.getLong(Destinations.TRANSFER_CONVERT_ARG) ?: -1L,
+                    viewModel = vm,
+                    onDone = { navController.popBackStack(Destinations.DASHBOARD, false) },
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -231,6 +243,7 @@ fun FinanceNavHost(
                     presetAccountId = presetAccountId,
                     presetType = if (backStackEntry.arguments?.getString(Destinations.MANUAL_ENTRY_TYPE_ARG) == "INCOME") com.example.myfinancetracker.data.model.TransactionType.INCOME else com.example.myfinancetracker.data.model.TransactionType.EXPENSE,
                     viewModel = vm,
+                    onAddTransfer = { navController.navigate(Destinations.transferEntry()) },
                     onDone = { navController.popBackStack() },
                     onBack = { navController.popBackStack() }
                 )

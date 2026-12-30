@@ -33,7 +33,7 @@ My Finance Tracker is a local personal finance ledger for Android. You can recor
 
 1. Open **Accounts**. A built-in **Cash** account is already present. Add a bank account with the `+` button if you want to track one.
 2. Give the account a name. Optionally enter its bank name, account ending, opening balance and date, and SMS sender IDs. Save it.
-3. Open **Home** and tap `+` to record an expense or income. Select the account, enter a positive amount, set a date, and optionally add a category and note.
+3. Open **Home** and tap **Add** to record an expense, income, or self bank transfer. A transfer moves money between your own accounts without changing income or expense.
 4. Use the Home period, account, and type controls to inspect entries. Open **Insights** for charts and **Lending** for separate IOU records.
 5. If you want bank-message suggestions, configure SMS access in **Settings** or paste a message from the **Review queue**. Check queued items before adding them.
 6. Use **Settings → Save encrypted** to keep a password-protected copy of your ledger outside the app. Keep the password: it cannot be recovered.
@@ -42,21 +42,21 @@ My Finance Tracker is a local personal finance ledger for Android. You can recor
 
 ### Home: transactions and totals
 
-The Home list combines transactions from all accounts, including archived accounts, and shows transfers in a separate section. The summary displays **income**, **expense**, and **net = income − expense** for the ordinary transactions currently shown by the filters; transfers do not count as income or expense. Its default period is **This month**; other choices are **Last month**, **Last 3 months**, and **All time**. You can also select one account or show only income or expenses. The download icon exports the currently filtered ledger as CSV.
+The Home list combines transactions and transfers in date order, including history from archived accounts. The summary displays **income**, **expense**, and **net = income − expense** for ordinary transactions currently shown by the filters. Transfers do not count as income or expense. Its default period is **This month**; other choices are **Last month**, **Last 3 months**, and **All time**. You can also select one account or show only income or expenses. Use **More → Export filtered CSV** to export the current ledger.
 
 The search icon searches across all dates, regardless of the selected period. It looks through category, note, counterparty, reference ID, and account name. Every word in the query must appear somewhere in that combined text. The account and income/expense filters still apply while searching. Totals then describe the search results.
 
-Tap a transaction to view its amount, type, account, date, category, note, and any available SMS details. From its detail screen you can edit or delete it; deletion asks for confirmation. To add an entry manually, tap `+`, choose **Expense** or **Income**, select a bank account or Cash, enter the amount and date, and save. Category suggestions are provided, and a custom category and note are allowed. The amount must be positive.
+Tap a transaction to view its amount, type, account, date, category, note, and any available SMS details. From its detail screen you can edit, delete, or **Make this a self bank transfer**. Conversion replaces the expense or income with one transfer. If the other bank already recorded the same movement, select its matching entry too so both are replaced. For new entries, tap **Add** and choose **Expense**, **Income**, or **Self bank transfer**.
 
-The microphone button starts the device's speech input activity. The app extracts a possible amount, income/expense direction, and account name from the recognized sentence, then opens the regular entry form with those values filled in. **Nothing is saved until you review the form and tap Save.** The feature requires a speech input app available on the device.
+**Add → Voice entry** starts the device's speech input activity. The app extracts a possible amount, income/expense direction, and account name from the recognized sentence, then opens the regular entry form with those values filled in. **Nothing is saved until you review the form and tap Save.** The feature requires a speech input app available on the device.
 
 ### Accounts and balances
 
 The **Accounts** tab lists the built-in Cash source and user-created bank accounts. Add a bank account with `+`; edit an account from its overflow menu. A bank account may have an optional bank name, account ending, opening balance, date of that balance, and several SMS sender patterns. Sender patterns help identify which account a bank alert belongs to. Cash can be edited, but cannot be archived or deleted.
 
-An account's **calculated balance** uses the user-entered opening balance plus recorded income minus recorded expenses and transfers dated on or after the opening date. Transactions and transfers before that date are treated as already included in the opening balance. If no opening balance was supplied, the screen shows the **net recorded movement**, including transfers, and labels it as such. Neither figure is a live bank balance. Amounts are shown as `Rs` with lakh/crore grouping and two decimals; there is no currency conversion.
+An account's **calculated balance** uses the user-entered opening balance plus recorded income minus recorded expenses, with outgoing transfers subtracted and incoming transfers added, dated on or after the opening date. Transactions and transfers before that date are treated as already included in the opening balance. Without an opening balance, the account shows **Balance unknown** and its net recorded movement separately. The total above the list adds known balances from active banks and Cash only; it says **Incomplete** when an active account has no opening balance. These are locally calculated figures, not live bank balances. Amounts are shown as `Rs` with lakh/crore grouping and two decimals; there is no currency conversion.
 
-Archiving a bank account hides it from active account pickers while preserving its past transactions and their effect on combined totals. Unarchiving reverses this. Permanent deletion removes the account and its linked transactions; the confirmation dialog displays the transaction count first. Deleting a transaction or account affects the calculated figures immediately.
+Archiving a bank account hides it from active account pickers and removes it from the active balance total while preserving its past transactions. Unarchiving reverses this. Permanent deletion removes the account and its linked transactions; the confirmation dialog displays the transaction count first. Deleting a transaction or account affects the calculated figures immediately.
 
 ### Insights
 
@@ -74,7 +74,7 @@ Lending is intentionally a **separate ledger**. Creating or settling a loan does
 
 Open **Settings → Open finance tools** to reach these additional workflows:
 
-- **Transfers:** Pick two active accounts, amount, date, and optional note. The source balance falls and destination balance rises; Home income/expense totals are unchanged. Transfer history appears on Home and in Finance tools. Deleting an account also deletes transfers linked to it.
+- **Transfers:** Pick two active accounts, amount, date, and optional note. The source balance falls and destination balance rises; Home income/expense totals are unchanged. Transfer history appears on Home and in Finance tools. You can also add a transfer from Home or classify an SMS during review as a transfer. Deleting an account also deletes transfers linked to it.
 - **Repayments:** Select a loan and record a partial payment. Total repayments cannot exceed the loan amount. These entries do not move bank or Cash balances on their own.
 - **Budgets:** Set one monthly expense limit per category. The screen shows this month's recorded expense, remaining amount, or overage.
 - **Recurring:** Create daily, weekly, or monthly schedules for an account, amount, direction, category, and note. When due, a badge appears on Home. Open Finance tools to **Confirm** or **Skip** an occurrence. Confirmation creates one transaction; opening the app never creates it automatically. A monthly schedule on the 31st uses the last day of a shorter month and returns to the 31st when possible.

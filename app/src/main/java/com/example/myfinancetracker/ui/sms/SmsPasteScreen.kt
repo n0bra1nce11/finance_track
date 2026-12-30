@@ -59,6 +59,9 @@ fun SmsPasteScreen(
                 SmsIngestOutcome.ALREADY_QUEUED -> {
                     scope.launch { snackbarHostState.showSnackbar("This looks like a message already waiting for review") }
                 }
+                SmsIngestOutcome.ALREADY_RECORDED -> {
+                    scope.launch { snackbarHostState.showSnackbar("Already recorded as a self bank transfer") }
+                }
                 SmsIngestOutcome.IGNORED -> {
                     scope.launch {
                         snackbarHostState.showSnackbar("This doesn't look like a bank transaction message, so nothing was saved")

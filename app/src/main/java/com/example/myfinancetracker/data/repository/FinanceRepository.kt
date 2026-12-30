@@ -25,6 +25,8 @@ import com.example.myfinancetracker.util.AccountBalances
 import com.example.myfinancetracker.util.FinanceCalculations
 import com.example.myfinancetracker.util.AppPreferences
 import com.example.myfinancetracker.util.RecurringSchedule
+import com.example.myfinancetracker.util.TransferConversion
+import com.example.myfinancetracker.util.TransferValidation
 import com.example.myfinancetracker.notifications.NotificationHelper
 import com.example.myfinancetracker.sms.DedupeUtil
 import com.example.myfinancetracker.sms.SmsParser
@@ -162,6 +164,36 @@ class FinanceRepository(private val db: AppDatabase, private val context: Contex
         db.transactionDao().delete(transaction)
     }
 
+    suspend fun transferCounterparts(transactionId: Long): List<TransactionEntity> {
+        val transaction = db.transactionDao().getById(transactionId) ?: return emptyList()
+        return TransferConversion.counterpartCandidates(transaction, db.transactionDao().getAllOnce())
+    }
+
+    /** Replaces one or two income/expense rows with a single account-to-account movement. */
+    suspend fun convertTransactionToTransfer(transactionId: Long, otherAccountId: Long, counterpartId: Long?): Long = db.withTransaction {
+        val transaction = db.transactionDao().getById(transactionId) ?: throw IllegalArgumentException("Transaction no longer exists")
+        val transfer = TransferConversion.transfer(transaction, otherAccountId)
+        val from = db.accountDao().getById(transfer.fromAccountId)
+        val to = db.accountDao().getById(transfer.toAccountId)
+        validateAmount(transfer.amount)
+        require(from != null && to != null) { "An account no longer exists" }
+        require(otherAccountId != transaction.accountId) { "Choose another account" }
+        require(db.accountDao().getById(otherAccountId)?.archived == false) { "Choose an active other account" }
+        val counterpart = counterpartId?.let { db.transactionDao().getById(it) ?: throw IllegalArgumentException("Matching transaction no longer exists") }
+        if (counterpart != null) require(counterpart.accountId == otherAccountId && counterpart in transferCounterparts(transactionId)) {
+            "Choose a matching transaction from the other account"
+        }
+        val savedTransfer = transfer.copy(
+            note = if (counterpart?.originalMessage != null) listOfNotNull(transfer.note, counterpart.originalMessage).joinToString("\n") else transfer.note,
+            sourceDedupeHash = transaction.dedupeHash.takeIf { transaction.source != TransactionSource.MANUAL },
+            counterpartDedupeHash = counterpart?.dedupeHash?.takeIf { counterpart.source != TransactionSource.MANUAL }
+        )
+        val transferId = db.extrasDao().insertTransfer(savedTransfer)
+        db.transactionDao().delete(transaction)
+        if (counterpart != null) db.transactionDao().delete(counterpart)
+        transferId
+    }
+
     // ---- Lending / borrowing (a standalone ledger — never touches accounts or transactions) --
 
     fun observeLoans(): Flow<List<LoanEntity>> = db.loanDao().observeAll()
@@ -236,6 +268,8 @@ class FinanceRepository(private val db: AppDatabase, private val context: Contex
         val senderKey = sender.trim().ifEmpty { "unknown-sender" }
         val hash = DedupeUtil.fingerprint(senderKey, parsed.type, parsed.amount, date, parsed.referenceId)
 
+        if (db.extrasDao().countTransfersWithHash(hash) > 0) return SmsIngestOutcome.ALREADY_RECORDED
+
         val existingTx = db.transactionDao().getByDedupeHash(hash).firstOrNull()
         val alreadyPending = db.pendingTransactionDao().getByDedupeHash(hash).firstOrNull()
         if (alreadyPending != null) return SmsIngestOutcome.ALREADY_QUEUED
@@ -245,6 +279,7 @@ class FinanceRepository(private val db: AppDatabase, private val context: Contex
         val canAutoAdd = existingTx == null &&
             parsed.confidence == ParseConfidence.HIGH &&
             parsed.type != null &&
+            !SmsParser.mentionsPossibleTransfer(trimmedBody) &&
             match is AccountMatch.Single
 
         if (canAutoAdd) {
@@ -362,6 +397,48 @@ class FinanceRepository(private val db: AppDatabase, private val context: Contex
         db.pendingTransactionDao().delete(pending)
         maybeNotifyBudget(category, date)
         return id
+    }
+
+    suspend fun acceptPendingAsTransfer(
+        pendingId: Long,
+        fromAccountId: Long,
+        toAccountId: Long,
+        amount: Double,
+        date: Long,
+        note: String?,
+        keepOriginalMessage: Boolean,
+        counterpartId: Long? = null
+    ): Long = db.withTransaction {
+        val pending = db.pendingTransactionDao().getById(pendingId) ?: throw IllegalArgumentException("Message no longer needs review")
+        require(pending.possibleDuplicateOfTransactionId?.let { db.transactionDao().getById(it) } == null) {
+            "This SMS is already recorded. Open the existing transaction and make it a self bank transfer instead."
+        }
+        val transfer = TransferEntity(
+            fromAccountId = fromAccountId,
+            toAccountId = toAccountId,
+            amount = amount,
+            date = date,
+            note = listOfNotNull(note?.trim()?.takeIf { it.isNotEmpty() }, pending.rawMessageBody.takeIf { keepOriginalMessage }).joinToString("\n").ifBlank { null },
+            sourceDedupeHash = pending.dedupeHash
+        )
+        TransferValidation.validate(transfer, db.accountDao().getById(fromAccountId), db.accountDao().getById(toAccountId), null)
+        val counterpart = counterpartId?.let { db.transactionDao().getById(it) ?: throw IllegalArgumentException("Matching transaction no longer exists") }
+        if (counterpart != null) require(counterpart in TransferConversion.pendingCounterpartCandidates(pending, fromAccountId, toAccountId, amount, date, db.transactionDao().getAllOnce())) {
+            "Choose a matching entry from the other bank"
+        }
+        val savedTransfer = transfer.copy(
+            note = if (counterpart?.originalMessage != null) listOfNotNull(transfer.note, counterpart.originalMessage).joinToString("\n") else transfer.note,
+            counterpartDedupeHash = counterpart?.dedupeHash?.takeIf { counterpart.source != TransactionSource.MANUAL }
+        )
+        val id = db.extrasDao().insertTransfer(savedTransfer)
+        db.pendingTransactionDao().delete(pending)
+        if (counterpart != null) db.transactionDao().delete(counterpart)
+        id
+    }
+
+    suspend fun pendingTransferCounterparts(pendingId: Long, fromAccountId: Long, toAccountId: Long, amount: Double, date: Long): List<TransactionEntity> {
+        val pending = db.pendingTransactionDao().getById(pendingId) ?: return emptyList()
+        return TransferConversion.pendingCounterpartCandidates(pending, fromAccountId, toAccountId, amount, date, db.transactionDao().getAllOnce())
     }
 
     /** Discards a queued item without creating a transaction. The raw SMS text is deleted. */
@@ -592,5 +669,6 @@ enum class SmsIngestOutcome {
     IGNORED,
     AUTO_ADDED,
     QUEUED_FOR_REVIEW,
-    ALREADY_QUEUED
+    ALREADY_QUEUED,
+    ALREADY_RECORDED
 }

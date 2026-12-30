@@ -35,6 +35,11 @@ object Destinations {
     const val TRANSFER_ROUTE = "$TRANSFER?$TRANSFER_ID_ARG={$TRANSFER_ID_ARG}"
     fun transferEntry(id: Long = -1L) = "$TRANSFER?$TRANSFER_ID_ARG=$id"
 
+    const val TRANSFER_CONVERT = "transfer_convert"
+    const val TRANSFER_CONVERT_ARG = "transactionId"
+    const val TRANSFER_CONVERT_ROUTE = "$TRANSFER_CONVERT/{$TRANSFER_CONVERT_ARG}"
+    fun transferConvert(transactionId: Long) = "$TRANSFER_CONVERT/$transactionId"
+
     const val SMS_REVIEW_LIST = "sms_review_list"
     const val SMS_REVIEW_DETAIL = "sms_review_detail"
     const val SMS_REVIEW_DETAIL_ARG = "pendingId"

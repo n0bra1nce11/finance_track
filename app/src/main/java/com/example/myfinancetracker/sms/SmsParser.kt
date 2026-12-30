@@ -13,6 +13,9 @@ import java.util.Calendar
  */
 object SmsParser {
 
+    private val possibleTransferPhrase = Regex("(?i)\\b(self[ -]?transfer|own account|between (?:your|my) accounts|transfer(?:red)?|funds? transfer|neft|imps|rtgs)\\b")
+    fun mentionsPossibleTransfer(body: String): Boolean = possibleTransferPhrase.containsMatchIn(body)
+
     private val otpRegex = Regex("(?i)\\b(otp|one[- ]?time password)\\b")
     private val promoRegex = Regex(
         "(?i)(unsubscribe|% ?off|offer valid|click here|t&c apply|loan offer|cashback offer|" +

@@ -94,6 +94,7 @@ object BackupCodec {
         put("transfers", data.transfers.toArray { t ->
             put("id", t.id); put("fromAccountId", t.fromAccountId); put("toAccountId", t.toAccountId)
             put("amount", t.amount); put("date", t.date); putOpt("note", t.note)
+            putOpt("sourceDedupeHash", t.sourceDedupeHash); putOpt("counterpartDedupeHash", t.counterpartDedupeHash)
         })
         put("repayments", data.repayments.toArray { r ->
             put("id", r.id); put("loanId", r.loanId); put("amount", r.amount); put("date", r.date); putOpt("note", r.note)
@@ -195,7 +196,8 @@ object BackupCodec {
         },
         transfers = root.arrayOrEmpty("transfers").mapObjects { o -> TransferEntity(
             id = o.getLong("id"), fromAccountId = o.getLong("fromAccountId"), toAccountId = o.getLong("toAccountId"),
-            amount = o.getDouble("amount"), date = o.getLong("date"), note = o.stringOrNull("note")
+            amount = o.getDouble("amount"), date = o.getLong("date"), note = o.stringOrNull("note"),
+            sourceDedupeHash = o.stringOrNull("sourceDedupeHash"), counterpartDedupeHash = o.stringOrNull("counterpartDedupeHash")
         ) },
         repayments = root.arrayOrEmpty("repayments").mapObjects { o -> LoanRepaymentEntity(
             id = o.getLong("id"), loanId = o.getLong("loanId"), amount = o.getDouble("amount"),

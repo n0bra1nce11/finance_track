@@ -110,7 +110,7 @@ fun TransferScreen(id: Long, viewModel: TransferViewModel, onBack: () -> Unit) {
                         value == null || !value.isFinite() || value <= 0.0 -> "Enter an amount greater than zero"
                         else -> null
                     }
-                    if (localError == null) viewModel.save(TransferEntity(id = existing?.id ?: 0, fromAccountId = fromId!!, toAccountId = toId!!, amount = value!!, date = date, note = note.ifBlank { null }), onBack)
+                    if (localError == null) viewModel.save((existing ?: TransferEntity(fromAccountId = fromId!!, toAccountId = toId!!, amount = value!!, date = date)).copy(fromAccountId = fromId!!, toAccountId = toId!!, amount = value!!, date = date, note = note.ifBlank { null }), onBack)
                 }, modifier = Modifier.fillMaxWidth()) { Text(if (saving) "Saving…" else "Save transfer") }
             }
         }
